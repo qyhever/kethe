@@ -602,7 +602,8 @@ export function TallyPage() {
   const [expenseCategoryError, setExpenseCategoryError] = useState<string>()
   const [incomeCategoryError, setIncomeCategoryError] = useState<string>()
   const [accountPicker, setAccountPicker] = useState<AccountPicker>()
-  const [isSaving, setIsSaving] = useState(false)
+  const [saveAction, setSaveAction] = useState<'continue' | 'return'>()
+  const [hasSavedEntry, setHasSavedEntry] = useState(false)
   const [transaction, setTransaction] = useState<LedgerTransaction>()
   const [isLoadingDetail, setIsLoadingDetail] = useState(isEditing)
   const [detailError, setDetailError] = useState<string>()
@@ -769,7 +770,7 @@ export function TallyPage() {
     })
   }
 
-  const handleSave = async () => {
+  const handleSave = async (action: 'continue' | 'return') => {
     if (savingRef.current || (isEditing && !isDetailHydrated)) return
 
     const cents = amountToCents(amount)
@@ -806,7 +807,7 @@ export function TallyPage() {
     }
 
     savingRef.current = true
-    setIsSaving(true)
+    setSaveAction(action)
     try {
       const relatedResource =
         type === 'transfer'
@@ -828,6 +829,22 @@ export function TallyPage() {
       if (isEditing) await updateTransaction(transactionId!, payload)
       else await createTransaction(payload)
       toast.success(isEditing ? '修改成功' : '记账成功')
+      if (action === 'continue') {
+        setHasSavedEntry(true)
+        setType('expense')
+        setAmount('')
+        setCategory(undefined)
+        setAccount(undefined)
+        setTargetAccount(undefined)
+        setDateTime(getCurrentDateTime())
+        setTimePrecision(2)
+        setNote('')
+        setMemberId(null)
+        setExpenseProjectId(null)
+        setMerchantId(null)
+        window.scrollTo({ top: 0, behavior: 'instant' })
+        return
+      }
       navigate(returnPath, {
         state:
           returnTo === '/flow'
@@ -844,7 +861,7 @@ export function TallyPage() {
       )
     } finally {
       savingRef.current = false
-      setIsSaving(false)
+      setSaveAction(undefined)
     }
   }
 
@@ -886,7 +903,8 @@ export function TallyPage() {
   const accountValue =
     account?.name ??
     (isLoadingResources ? '加载中…' : accountError ? '加载失败' : '请选择')
-  const isInteractionDisabled = isSaving || (isEditing && !isDetailHydrated)
+  const isInteractionDisabled =
+    saveAction !== undefined || (isEditing && !isDetailHydrated)
 
   return (
     <main
@@ -912,7 +930,10 @@ export function TallyPage() {
           title={isEditing ? '编辑流水' : '记一笔'}
           onBack={() =>
             navigate(returnPath, {
-              state: returnTo === '/flow' ? { restoreFlow: true } : undefined,
+              state:
+                returnTo === '/flow'
+                  ? { restoreFlow: true, refreshFlow: hasSavedEntry }
+                  : undefined,
             })
           }
         />
@@ -1105,13 +1126,23 @@ export function TallyPage() {
         aria-hidden={isKeyboardOpen}
         inert={isKeyboardOpen}
       >
+        {!isEditing && (
+          <button
+            className="tally-save tally-save--continue"
+            disabled={isInteractionDisabled}
+            type="button"
+            onClick={() => void handleSave('continue')}
+          >
+            {saveAction === 'continue' ? '保存中…' : '再记一笔'}
+          </button>
+        )}
         <button
           className="tally-save"
           disabled={isInteractionDisabled}
           type="button"
-          onClick={() => void handleSave()}
+          onClick={() => void handleSave('return')}
         >
-          {isSaving ? '保存中…' : '保存'}
+          {saveAction === 'return' ? '保存中…' : '保存'}
         </button>
       </footer>
 

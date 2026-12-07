@@ -279,6 +279,8 @@ button.tally-form-row:disabled {
 }
 
 .tally-save-footer {
+  display: flex;
+  gap: 10px;
   visibility: visible;
   opacity: 1;
   transition:
@@ -343,7 +345,7 @@ button.tally-form-row:disabled {
 }
 
 .tally-save {
-  width: 100%;
+  flex: 1;
   min-height: var(--tally-save-height);
   border-radius: 17px;
   color: #fff;
@@ -352,6 +354,13 @@ button.tally-form-row:disabled {
   font-size: 19px;
   font-weight: 520;
   transition: filter var(--duration-fast), transform var(--duration-fast);
+}
+
+.tally-save--continue {
+  border: 1px solid rgba(23, 107, 243, 0.2);
+  color: var(--tally-blue);
+  background: #eaf2ff;
+  box-shadow: none;
 }
 
 .tally-save:hover {
