@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import type { CSSProperties, ReactNode, RefObject } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   createTransaction,
@@ -473,6 +473,7 @@ export function TallyPage() {
   const toast = useToast()
   const savingRef = useRef(false)
   const amountInputRef = useRef<HTMLInputElement>(null)
+  const hasAutoFocusedAmount = useRef(false)
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false)
   const normalizedPath = location.pathname.replace(/\/$/, '')
   const isCategoryPage =
@@ -487,6 +488,15 @@ export function TallyPage() {
   const isValidTransactionId =
     !!transactionId && /^[1-9]\d*$/.test(transactionId)
   const tallyPath = isEditing ? `/tally/${transactionId}` : '/tally'
+
+  useLayoutEffect(() => {
+    const input = amountInputRef.current
+    if (isEditing || isCategoryPage || hasAutoFocusedAmount.current || !input) return
+
+    hasAutoFocusedAmount.current = true
+    input.focus({ preventScroll: true })
+  }, [isCategoryPage, isEditing])
+
   const routeState = location.state as {
     returnTo?: unknown
     returnSearch?: string
@@ -881,7 +891,7 @@ export function TallyPage() {
   return (
     <main
       className={`tally-page tally-entry-page${isKeyboardOpen ? ' is-keyboard-open' : ''}`}
-      // 自定义键盘由用户操作开关，避免 iOS 手势引发的 input blur 将其收起。
+      // 避免 iOS 手势引发的 input blur 将自定义键盘收起。
       onFocusCapture={(event) => {
         if (!event.target.closest('.tally-amount, .tally-keyboard-footer')) {
           setIsKeyboardOpen(false)
