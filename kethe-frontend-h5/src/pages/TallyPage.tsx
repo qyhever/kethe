@@ -279,40 +279,36 @@ function NumericKeyboard({
 
   return (
     <div className="tally-keyboard" aria-label="数字键盘">
-      <div className="tally-keyboard__numbers">
-        {numbers.map((number) => (
-          <button
-            disabled={disabled}
-            key={number}
-            type="button"
-            onClick={() => onInput(number)}
-          >
-            {number}
-          </button>
-        ))}
-      </div>
-      <div className="tally-keyboard__actions">
-        <button
-          className="tally-keyboard__delete"
-          disabled={disabled}
-          type="button"
-          aria-label="退格"
-          onClick={onDelete}
-        >
-          <Delete aria-hidden="true" size={25} strokeWidth={1.8} />
-        </button>
+      {numbers.map((number) => (
         <button
           disabled={disabled}
+          key={number}
           type="button"
-          aria-label="小数点"
-          onClick={() => onInput('.')}
+          onClick={() => onInput(number)}
         >
-          .
+          {number}
         </button>
-        <button disabled={disabled} type="button" onClick={() => onInput('0')}>
-          0
-        </button>
-      </div>
+      ))}
+      <button
+        disabled={disabled}
+        type="button"
+        aria-label="小数点"
+        onClick={() => onInput('.')}
+      >
+        .
+      </button>
+      <button disabled={disabled} type="button" onClick={() => onInput('0')}>
+        0
+      </button>
+      <button
+        className="tally-keyboard__delete"
+        disabled={disabled}
+        type="button"
+        aria-label="退格"
+        onClick={onDelete}
+      >
+        <Delete aria-hidden="true" size={25} strokeWidth={1.8} />
+      </button>
     </div>
   )
 }
