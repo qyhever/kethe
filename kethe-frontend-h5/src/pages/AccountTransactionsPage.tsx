@@ -1,6 +1,7 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { fetchAccountTransactions } from '../api/ledger'
 import type { AccountTransactionsReport } from '../api/types'
 import { AccountHeader, AccountIcon } from '../components/Account/AccountUI'
@@ -10,7 +11,8 @@ import './ChartPage.css'
 import './AccountTransactionsPage.css'
 
 export function AccountTransactionsPage() {
-  const navigate = useNavigate()
+  const { ledger } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const [search, setSearch] = useSearchParams()
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Shanghai',
@@ -78,6 +80,7 @@ export function AccountTransactionsPage() {
     setLoading(true)
     setError(null)
     fetchAccountTransactions(
+      ledger.id,
       view === 'month' ? { view, month } : { view, year },
       controller.signal,
     )
@@ -92,7 +95,7 @@ export function AccountTransactionsPage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [view, month, year, retry])
+  }, [ledger.id, view, month, year, retry])
 
   const openFlow = (accountId: string) => {
     const y = Number(view === 'year' ? year : month.slice(0, 4))
@@ -115,7 +118,7 @@ export function AccountTransactionsPage() {
   return (
     <main className="account-page account-transactions-page">
       <AccountHeader
-        title="账户交易笔数"
+        title={ledger.name + ' · 账户交易笔数'}
         onBack={() =>
           navigate(source === 'accounts' ? '/profile/accounts' : '/chart')
         }

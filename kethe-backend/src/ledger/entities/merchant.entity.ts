@@ -9,6 +9,9 @@ import {
 export class Merchant {
   @PrimaryGeneratedColumn({ type: 'bigint', unsigned: true }) id!: string
   @Column({ type: 'int' }) userId!: number
+
+  @Column({ type: 'bigint', unsigned: true })
+  ledgerId!: string
   @Column({ type: 'varchar', length: 30 }) name!: string
   @Column({ type: 'varchar', length: 64, default: 'store' }) iconKey!: string
   @Column({ type: 'varchar', length: 64, nullable: true }) systemKey!:

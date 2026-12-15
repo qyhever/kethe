@@ -2,6 +2,11 @@ import { createIconServiceMock } from '../icons/testing/icon-service.mock'
 import { NotFoundException } from '@nestjs/common'
 import { MerchantService } from './merchant.service'
 import { Merchant } from './entities/merchant.entity'
+jest.mock('./personal-ledger.service', () => ({
+  resolveLedgerId: jest.fn().mockResolvedValue('1'),
+  resolveWritableLedgerId: jest.fn().mockResolvedValue('1'),
+}))
+
 function setup() {
   const item = {
     id: '9007199254740993',
@@ -40,11 +45,12 @@ describe('商家管理', () => {
     ])
     expect(manager.getRepository).toHaveBeenCalledWith(Merchant)
     expect(repo.find).toHaveBeenCalledWith({
-      where: { userId: 42 },
+      where: { userId: 42, ledgerId: '1' },
       order: { sortOrder: 'ASC', id: 'ASC' },
     })
     await service.get(42, '9007199254740993')
     expect(repo.findOneBy).toHaveBeenCalledWith({
+      ledgerId: '1',
       userId: 42,
       id: '9007199254740993',
     })
@@ -68,7 +74,7 @@ describe('商家管理', () => {
       isSystemDefault: true,
     })
     expect(repo.findOne).toHaveBeenCalledWith({
-      where: { userId: 42, id: item.id },
+      where: { userId: 42, ledgerId: '1', id: item.id },
       lock: { mode: 'pessimistic_write' },
     })
     expect(await service.update(42, item.id, {})).toMatchObject({

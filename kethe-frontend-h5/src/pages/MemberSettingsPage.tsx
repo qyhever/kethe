@@ -1,9 +1,10 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import type { BusinessIconOption } from '../api/icons'
 import { Loading } from '../components/Loading'
 import { SettingsHeader } from '../components/SettingsHeader'
 import { ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { createMember, fetchMember, fetchMemberOptions, fetchMembers, removeMember, updateMember, type LedgerMember } from '../api/members'
 import { Money } from '../components/Account/AccountUI'
 import { Dialog } from '../components/Dialog'
@@ -17,7 +18,8 @@ import './MemberSettingsPage.css'
 const message = (reason: unknown) => reason instanceof Error ? reason.message : '加载失败，请重试'
 
 export function MemberSettingsPage() {
-  const navigate = useNavigate()
+  const { ledger, signal } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const toast = useToast()
   const [members, setMembers] = useState<LedgerMember[]>([])
   const [loading, setLoading] = useState(true)
@@ -28,24 +30,24 @@ export function MemberSettingsPage() {
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    try { setMembers(await fetchMembers()) } catch (reason) { setError(message(reason)) } finally { setLoading(false) }
-  }, [])
+    try { setMembers(await fetchMembers(ledger.id, signal())) } catch (reason) { setError(message(reason)) } finally { setLoading(false) }
+  }, [ledger.id, signal])
   useEffect(() => { void load() }, [load])
   const confirmDelete = async () => {
     if (!pending || deleting) return
     setDeleting(true)
     try {
-      await removeMember(pending.id)
+      await removeMember(ledger.id, pending.id)
       setPending(null)
       toast.success('成员已删除')
       await load()
     } catch (reason) { toast.error(message(reason)) } finally { setDeleting(false) }
   }
   return <main className="settings-layout account-page member-page">
-    <SettingsHeader title="成员设置" onBack={() => navigate('/profile')} action={<button type="button" aria-label="新增成员" onClick={() => navigate('/profile/members/new')}><Plus /></button>} />
+    <SettingsHeader title={ledger.name + " · 成员设置"} onBack={() => navigate('/profile')} action={<button type="button" aria-label="新增成员" disabled={ledger.isArchived} onClick={() => navigate('/profile/members/new')}><Plus /></button>} />
     <p className="member-page__hint">金额为全部未删除流水的累计支出</p>
     {loading ? <Loading text="正在加载成员…" /> : error ? <div className="member-page__status" role="alert">{error}<button type="button" onClick={() => void load()}>重试</button></div> : <section className="member-list">
-      {members.map(member => <SwipeCell key={member.id} actionWidth={144} open={openId === member.id} onOpenChange={open => setOpenId(open ? member.id : null)} actions={<>
+      {members.map(member => <SwipeCell key={member.id} actionWidth={144} open={openId === member.id} onOpenChange={open => setOpenId(open ? member.id : null)} actions={ledger.isArchived ? null : <>
         <button type="button" onClick={() => navigate('/profile/members/' + member.id + '/edit')}><Pencil size={17} />编辑</button>
         <button type="button" onClick={() => { setOpenId(null); setPending(member) }}><Trash2 size={17} />删除</button>
       </>}><button type="button" className="member-row" onClick={() => navigate('/flow?memberId=' + member.id + '&type=expense&source=members')}>
@@ -58,8 +60,9 @@ export function MemberSettingsPage() {
 }
 
 export function MemberEditPage() {
+  const { ledger, signal } = useLedgerScope()
   const { id } = useParams()
-  const navigate = useNavigate()
+  const navigate = useLedgerNavigate()
   const toast = useToast()
   const [name, setName] = useState('')
   const [iconKey, setIconKey] = useState('')
@@ -74,14 +77,14 @@ export function MemberEditPage() {
     let active = true
     setLoading(true)
     setError('')
-    Promise.all([fetchMemberOptions(), id ? fetchMember(id) : Promise.resolve(null)]).then(([options, member]) => {
+    Promise.all([fetchMemberOptions(), id ? fetchMember(ledger.id, id, signal()) : Promise.resolve(null)]).then(([options, member]) => {
       if (!active) return
       setIcons(options)
         if (!id) setIconKey((options.find(option => option.isDefault) ?? options[0])?.iconKey ?? '')
       if (member) { setName(member.name); setIconKey(member.iconKey) }
     }).catch((reason: unknown) => { if (active) setError(message(reason)) }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [id, retry])
+  }, [ledger.id, signal, id, retry])
   const save = async () => {
     if (savingRef.current || loading || error) return
     const trimmed = name.trim()
@@ -90,8 +93,8 @@ export function MemberEditPage() {
     setSaving(true)
     try {
       const payload = { name: trimmed, iconKey }
-      if (id) await updateMember(id, payload)
-      else await createMember(payload)
+      if (id) await updateMember(ledger.id, id, payload)
+      else await createMember(ledger.id, payload)
       toast.success('保存成功')
       navigate('/profile/members', { replace: true })
     } catch (reason) { toast.error(message(reason)) } finally { savingRef.current = false; setSaving(false) }
@@ -101,7 +104,7 @@ export function MemberEditPage() {
     {loading ? <Loading /> : error ? <div className="member-page__status" role="alert">{error}<button type="button" onClick={() => setRetry(value => value + 1)}>重试</button></div> : <form className="member-form" onSubmit={event => { event.preventDefault(); void save() }}>
       <label className="member-row"><strong>成员名称</strong><input aria-label="成员名称" placeholder="请输入成员名称" value={name} disabled={saving} onChange={event => setName(event.target.value)} /></label>
       <button className="member-row" type="button" disabled={saving} onClick={() => setPicker(true)}><strong>成员图标</strong><span className="member-icon"><MemberIcon iconKey={iconKey} /></span><ChevronRight size={18} /></button>
-      <button className="member-save" type="submit" disabled={saving}>{saving ? '保存中…' : '保存'}</button>
+      <button className="member-save" type="submit" disabled={saving || ledger.isArchived}>{saving ? '保存中…' : '保存'}</button>
     </form>}
     <MemberSheet title="选择成员图标" open={picker} accounts={icons.map(item => ({ id: item.iconKey, name: item.iconName, iconKey: item.iconKey }))} selectedId={iconKey} onClose={() => setPicker(false)} onSelect={item => { if (item.id) setIconKey(item.id); setPicker(false) }} />
   </main>

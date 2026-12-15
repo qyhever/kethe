@@ -1,3 +1,4 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { Loading } from '../components/Loading'
 import {
   ArrowDown,
@@ -9,12 +10,13 @@ import {
   Minus,
   Pencil,
   RefreshCw,
+  Search,
   Sun,
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+
 import { deleteTransaction, fetchDashboardOverview } from '../api/ledger'
 import type {
   DashboardOverview,
@@ -238,6 +240,7 @@ function TransactionRow({
   onEdit: () => void
   onDelete: () => void
 }) {
+  const { ledger } = useLedgerScope()
   const isTransfer = transaction.transactionType === 3
   const category = isTransfer
     ? '转账'
@@ -252,9 +255,10 @@ function TransactionRow({
   return (
     <SwipeCell
       actionWidth={144}
+      disabled={ledger.isArchived}
       open={open}
       onOpenChange={onOpenChange}
-      actions={
+      actions={ledger.isArchived ? null : (
         <>
           <button type="button" onClick={onEdit}>
             <Pencil aria-hidden="true" size={17} />
@@ -265,7 +269,7 @@ function TransactionRow({
             删除
           </button>
         </>
-      }
+      )}
     >
       <button className="transaction-row" type="button" onClick={onEdit}>
         <span
@@ -387,7 +391,8 @@ function RecentTransactions({
 }
 
 export function HomePage() {
-  const navigate = useNavigate()
+  const { ledger } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const [data, setData] = useState<DashboardOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -401,7 +406,7 @@ export function HomePage() {
     setLoading(true)
     setError(null)
     setData(null)
-    fetchDashboardOverview(signal)
+    fetchDashboardOverview(ledger.id, signal)
       .then(setData)
       .catch((reason: unknown) => {
         if (signal.aborted) return
@@ -410,7 +415,7 @@ export function HomePage() {
       .finally(() => {
         if (!signal.aborted) setLoading(false)
       })
-  }, [])
+  }, [ledger.id])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -444,10 +449,10 @@ export function HomePage() {
     setPendingDelete(transaction)
   }
   const confirmDelete = async () => {
-    if (!pendingDelete || deleting) return
+    if (!pendingDelete || deleting || ledger.isArchived) return
     setDeleting(true)
     try {
-      await deleteTransaction(pendingDelete.id)
+      await deleteTransaction(ledger.id, pendingDelete.id)
       setPendingDelete(null)
       toast.success('流水已删除，账户余额已同步调整')
       setRetryKey((key) => key + 1)
@@ -462,17 +467,22 @@ export function HomePage() {
     <div className="home-page">
       <main className="home-content">
         <Navbar
-          title="首页"
+          title={ledger.isArchived ? ledger.name + '（已归档）' : ledger.name}
           right={
-            <button
-              className="home-navbar__flow"
-              type="button"
-              aria-label="查看全部流水"
-              onClick={() => navigate('/flow')}
-            >
-              <ListOrdered aria-hidden="true" size={20} strokeWidth={2.1} />
-              <span>流水</span>
-            </button>
+            <div className="home-navbar__actions">
+              <button className="home-navbar__flow" type="button" aria-label="搜索流水" onClick={() => navigate('/search')}>
+                <Search aria-hidden="true" size={20} />
+              </button>
+              <button
+                className="home-navbar__flow"
+                type="button"
+                aria-label="查看全部流水"
+                onClick={() => navigate('/flow')}
+              >
+                <ListOrdered aria-hidden="true" size={20} strokeWidth={2.1} />
+                <span>流水</span>
+              </button>
+            </div>
           }
         />
         {loading && <div className="home-state"><Loading text="正在加载首页数据…" /></div>}
@@ -503,7 +513,7 @@ export function HomePage() {
         )}
         <div className="home-scroll-spacer" aria-hidden="true" />
       </main>
-      <Tabbar activeTab="home" onTabClick={handleTabClick} />
+      <Tabbar addDisabled={ledger.isArchived} activeTab="home" onTabClick={handleTabClick} />
       <Dialog
         open={pendingDelete !== null}
         title="删除流水"

@@ -17,6 +17,7 @@ function setup(item: object | null = { id: '1' }) {
     resolveMerchant(
       manager: unknown,
       userId: number,
+      ledgerId: string,
       dto: Partial<CreateTransactionDto>,
       previous?: string | null,
     ): Promise<string | null>
@@ -25,7 +26,7 @@ function setup(item: object | null = { id: '1' }) {
     findOne,
     manager,
     resolve: (dto: Partial<CreateTransactionDto>, previous?: string | null) =>
-      service.resolveMerchant(manager, 14, dto, previous),
+      service.resolveMerchant(manager, 14, '1', dto, previous),
   }
 }
 describe('流水商家关联', () => {
@@ -38,7 +39,7 @@ describe('流水商家关联', () => {
     ).toBeNull()
     expect(manager.getRepository).toHaveBeenCalledWith(Merchant)
     expect(findOne).toHaveBeenCalledWith({
-      where: { id: '1', userId: 14 },
+      where: { id: '1', userId: 14, ledgerId: '1' },
       lock: { mode: 'pessimistic_write' },
     })
   })
@@ -58,7 +59,9 @@ describe('流水商家关联', () => {
       resolve({ transactionType: 1, merchantId: '1' }),
     ).rejects.toBeInstanceOf(BadRequestException)
     expect(findOne).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: 14, id: '1' } }),
+      expect.objectContaining({
+        where: { userId: 14, ledgerId: '1', id: '1' },
+      }),
     )
   })
 })

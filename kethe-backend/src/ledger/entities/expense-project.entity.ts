@@ -10,6 +10,9 @@ import {
 export class ExpenseProject {
   @PrimaryGeneratedColumn({ type: 'bigint', unsigned: true }) id!: string
   @Column({ type: 'int' }) userId!: number
+
+  @Column({ type: 'bigint', unsigned: true })
+  ledgerId!: string
   @Column({ type: 'varchar', length: 30 }) name!: string
   @Column({ type: 'varchar', length: 64, default: 'folder' }) iconKey!: string
   @Column({ type: 'date', nullable: true }) startDate!: string | null

@@ -1,3 +1,4 @@
+import { PersonalLedger } from '../ledger/entities/personal-ledger.entity'
 import type { IconService } from '../icons/icon.service'
 import { createIconServiceMock } from '../icons/testing/icon-service.mock'
 import { Merchant } from '../ledger/entities/merchant.entity'
@@ -25,12 +26,14 @@ describe('DefaultUserDataService', () => {
   let accountRecords: Account[]
   let merchantRecords: Merchant[]
   let memberRecords: Member[]
+  let ledger: PersonalLedger | null
   let manager: EntityManager
   let iconIdByKey: Map<string, string>
 
   beforeEach(() => {
     icons = createIconServiceMock()
     service = new DefaultUserDataService(icons)
+    ledger = null
     categoryRecords = []
     accountRecords = []
     memberRecords = []
@@ -89,22 +92,100 @@ describe('DefaultUserDataService', () => {
         return Promise.resolve(data)
       }),
     }
+    const ledgers = {
+      findOneBy: jest.fn(() => Promise.resolve(ledger)),
+      create: jest.fn((value: PersonalLedger) => value),
+      save: jest.fn((value: PersonalLedger) => {
+        ledger = { ...value, id: '1' }
+        return Promise.resolve(ledger)
+      }),
+    }
     manager = {
       getRepository: jest.fn(
         (
           entity:
-            typeof Category | typeof Account | typeof Member | typeof Merchant,
+            | typeof Category
+            | typeof Account
+            | typeof Member
+            | typeof Merchant
+            | typeof PersonalLedger,
         ) =>
-          entity === Merchant
-            ? merchantRepository
-            : entity === Member
-              ? memberRepository
-              : entity === Category
-                ? categoryRepository
-                : accountRepository,
+          entity === PersonalLedger
+            ? ledgers
+            : entity === Merchant
+              ? merchantRepository
+              : entity === Member
+                ? memberRepository
+                : entity === Category
+                  ? categoryRepository
+                  : accountRepository,
       ),
     } as unknown as EntityManager
   })
+
+  it('初始化默认账本并保留已修改名称', async () => {
+    await service.initialize(42, manager)
+    expect(ledger).toMatchObject({
+      id: '1',
+      userId: 42,
+      name: '默认账本',
+      systemKey: 'default',
+      templateId: 'standard',
+      isArchived: false,
+    })
+    ledger!.name = '日常'
+    await service.initialize(42, manager)
+    expect(ledger!.name).toBe('日常')
+  })
+
+  it.each([
+    ['simple', '餐饮', 5, 0, 2],
+    ['renovation', '设计', 10, 45, 3],
+    ['car', '购车', 8, 30, 5],
+    ['education', '学费', 9, 34, 4],
+    ['business', '进货采购', 10, 38, 5],
+    ['pet', '主粮零食', 7, 27, 3],
+  ] as const)(
+    '按 %s 模板初始化独立账本分类',
+    async (id, first, expenses, children, incomes) => {
+      await service.initializeLedger(42, '12', manager, id)
+      const parents = categoryRecords.filter(
+        (item) => item.categoryType === 1 && item.parentId === null,
+      )
+      expect(parents).toHaveLength(expenses)
+      expect(parents[0]).toMatchObject({ name: first, sortOrder: 1 })
+      expect(
+        categoryRecords.filter(
+          (item) => item.categoryType === 2 && item.parentId === null,
+        ),
+      ).toHaveLength(incomes)
+      expect(
+        categoryRecords.filter((item) => item.parentId !== null),
+      ).toHaveLength(children)
+      expect(new Set(categoryRecords.map((item) => item.systemKey)).size).toBe(
+        expenses + children + incomes,
+      )
+      expect(
+        categoryRecords.every((item) => item.ledgerId === '12' && item.iconId),
+      ).toBe(true)
+      for (const parent of parents) {
+        const items = categoryRecords.filter(
+          (item) => item.parentId === parent.id,
+        )
+        if (id === 'simple' || parent.name === '其他支出')
+          expect(items).toHaveLength(0)
+        else expect(items.length).toBeGreaterThan(0)
+        items.forEach((item, index) => {
+          expect(item.categoryType).toBe(1)
+          expect(item.systemKey?.startsWith(parent.systemKey + '_')).toBe(true)
+          expect(item.sortOrder).toBe(index + 1)
+        })
+      }
+      expect(categoryRecords.map(({ name }) => name)).toEqual(
+        expect.arrayContaining(['其他支出', '其他收入']),
+      )
+    },
+  )
 
   it('初始图标停用时使用数据库配置的默认项', async () => {
     jest.spyOn(icons, 'list').mockResolvedValue([])

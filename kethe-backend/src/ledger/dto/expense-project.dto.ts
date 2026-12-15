@@ -1,3 +1,4 @@
+import { LedgerQueryDto } from './personal-ledger.dto'
 import { PartialType } from '@nestjs/mapped-types'
 import { Transform } from 'class-transformer'
 import {
@@ -41,10 +42,10 @@ export class UpdateExpenseProjectDto extends PartialType(
   @IsBoolean()
   isArchived?: boolean
 }
-export class ExpenseProjectQueryDto {
+export class ExpenseProjectQueryDto extends LedgerQueryDto {
   @IsOptional() @IsIn(['active', 'archived', 'all']) status?:
     'active' | 'archived' | 'all'
 }
-export class ExpenseProjectCategoriesDto {
+export class ExpenseProjectCategoriesDto extends LedgerQueryDto {
   @IsOptional() @Matches(/^[1-9]\d*$/) parentCategoryId?: string
 }

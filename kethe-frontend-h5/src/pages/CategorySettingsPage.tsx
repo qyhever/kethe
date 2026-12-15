@@ -1,3 +1,4 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { useIconStore } from '../stores/icons'
 import { Loading } from '../components/Loading'
 import { SettingsHeader } from '../components/SettingsHeader'
@@ -11,7 +12,6 @@ import {
   TextAlignJustify,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
   createCategory,
   fetchCategories,
@@ -65,7 +65,8 @@ const reorder = <T,>(items: T[], from: number, to: number) => {
 }
 
 export function CategorySettingsPage() {
-  const navigate = useNavigate()
+  const { ledger, signal } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const toast = useToast()
   const [type, setType] = useState<1 | 2>(1)
   const [categories, setCategories] = useState<LedgerCategory[]>([])
@@ -120,7 +121,7 @@ export function CategorySettingsPage() {
     setError('')
     try {
       const [nextCategories, nextIcons] = await Promise.all([
-        fetchCategories(categoryType),
+        fetchCategories(ledger.id, categoryType, signal()),
         icons.length ? Promise.resolve(icons) : fetchCategoryIcons(),
       ])
       const enabledCategories = nextCategories.filter((item) => item.isEnabled)
@@ -136,7 +137,7 @@ export function CategorySettingsPage() {
     } finally {
       setLoading(false)
     }
-  }, [icons])
+  }, [icons, ledger.id, signal])
 
   useEffect(() => {
     void load(type)
@@ -193,8 +194,8 @@ export function CategorySettingsPage() {
         sortOrder: form.sortOrder,
         remark: form.remark.trim() || null,
       }
-      if (form.id) await updateCategory(form.id, payload)
-      else await createCategory({ ...payload, categoryType: form.categoryType })
+      if (form.id) await updateCategory(ledger.id, form.id, payload)
+      else await createCategory(ledger.id, { ...payload, categoryType: form.categoryType })
       toast.success(form.id ? '分类已更新' : '分类已添加')
       await load(type, true)
       setMode('list')
@@ -210,7 +211,7 @@ export function CategorySettingsPage() {
     if (!pendingDelete) return
     setDeleting(true)
     try {
-      const result = await removeCategory(pendingDelete.id)
+      const result = await removeCategory(ledger.id, pendingDelete.id)
       toast.success(result.action === 'deleted' ? '分类已删除' : '分类已停用')
       setPendingDelete(null)
       await load(type, true)
@@ -278,7 +279,7 @@ export function CategorySettingsPage() {
       ? categoriesRef.current
       : categoriesRef.current.find((item) => item.id === dragging.parentId)?.children ?? []
     try {
-      await orderCategories(siblings.map((item, index) => ({ id: item.id, sortOrder: index })))
+      await orderCategories(ledger.id, siblings.map((item, index) => ({ id: item.id, sortOrder: index })))
     } catch (caught) {
       setCategories(dragging.snapshot)
       toast.error(caught instanceof Error ? `${caught.message}，已恢复原排序` : '排序失败，已恢复')
@@ -300,7 +301,7 @@ export function CategorySettingsPage() {
       data-sort-parent={child ? parentId ?? '' : undefined}
       onPointerEnter={(event) => moveDragged(item.id, parentId, event.clientY, event.currentTarget)}
     >
-      <button className="category-settings__row-main" type="button" onClick={() => openEdit(item)}>
+      <button className="category-settings__row-main" type="button" disabled={ledger.isArchived} onClick={() => openEdit(item)}>
         {iconFor(item)}
         <span className="category-settings__row-copy">
           <strong>{item.name}</strong>
@@ -309,6 +310,7 @@ export function CategorySettingsPage() {
       </button>
       <button
         className="category-settings__drag"
+        disabled={ledger.isArchived}
         type="button"
         aria-label={`拖动${item.name}排序`}
         onPointerDown={(event) => {
@@ -350,7 +352,7 @@ export function CategorySettingsPage() {
           {expanded.has(item.id) ? <ChevronDown size={22} /> : <ChevronRight size={22} />}
         </button>
       )}
-      <button className="category-settings__remove" type="button" aria-label={`移除${item.name}`} onClick={() => setPendingDelete(item)}>
+      <button className="category-settings__remove" disabled={ledger.isArchived} type="button" aria-label={`移除${item.name}`} onClick={() => setPendingDelete(item)}>
         <Minus size={19} strokeWidth={3} />
       </button>
     </div>
@@ -450,7 +452,7 @@ export function CategorySettingsPage() {
 
   return (
     <main className="category-settings">
-      <SettingsHeader title="分类设置" backLabel="返回我的" onBack={() => navigate('/profile')} action={<button type="button" aria-label="新增分类" onClick={openNew}><Plus /></button>} />
+      <SettingsHeader title={ledger.name + " · 分类设置"} backLabel="返回我的" onBack={() => navigate('/profile')} action={<button type="button" aria-label="新增分类" disabled={ledger.isArchived} onClick={openNew}><Plus /></button>} />
       <TypeTabs value={type} onChange={setType} />
       <p className="category-settings__intro">管理{type === 1 ? '支出' : '收入'}分类，支持新增、编辑、删除和排序</p>
       <section className="category-settings__list" aria-live="polite" ref={listRef}>

@@ -1,5 +1,13 @@
 import { ReportService } from './report.service'
 
+jest.mock('./personal-ledger.service', () => ({
+  ...jest.requireActual<typeof import('./personal-ledger.service')>(
+    './personal-ledger.service',
+  ),
+  resolveLedger: jest.fn().mockResolvedValue({ id: '1', isArchived: false }),
+  resolveLedgerId: jest.fn().mockResolvedValue('1'),
+}))
+
 describe('ReportService dashboard', () => {
   const dataSource = {} as never
   const recent = { list: [], groups: [] }
@@ -51,9 +59,9 @@ describe('ReportService dashboard', () => {
       },
     })
     const calls = (service as unknown as { summary: jest.Mock }).summary.mock
-      .calls as Array<[number, Date, Date]>
-    expect(calls[0][1].toISOString()).toBe('2025-12-31T16:00:00.000Z')
-    expect(calls[1][1].toISOString()).toBe('2025-11-30T16:00:00.000Z')
+      .calls as Array<[number, string, Date, Date]>
+    expect(calls[0][2].toISOString()).toBe('2025-12-31T16:00:00.000Z')
+    expect(calls[1][2].toISOString()).toBe('2025-11-30T16:00:00.000Z')
   })
 
   it('首页最近流水只查询最近 10 条', async () => {
@@ -62,7 +70,7 @@ describe('ReportService dashboard', () => {
       { income: '4000', expense: '5000' },
     )
 
-    expect(ledger.listRecentTransactions).toHaveBeenCalledWith(14, 10)
+    expect(ledger.listRecentTransactions).toHaveBeenCalledWith(14, 10, '1')
   })
 
   it('计算上涨、下降、持平并保留一位小数', async () => {
@@ -201,8 +209,13 @@ describe('ReportService chart reports', () => {
       })
 
       expect(qb.where).toHaveBeenCalledWith(
-        't.userId = :userId AND t.transactionTime >= :start AND t.transactionTime < :end',
-        { userId: 14, start: new Date(start), end: new Date(end) },
+        't.userId = :userId AND t.ledgerId = :ledgerId AND t.transactionTime >= :start AND t.transactionTime < :end',
+        {
+          userId: 14,
+          ledgerId: '1',
+          start: new Date(start),
+          end: new Date(end),
+        },
       )
       expect(qb.andWhere).toHaveBeenCalledWith('t.accountId = :accountId', {
         accountId: '7',

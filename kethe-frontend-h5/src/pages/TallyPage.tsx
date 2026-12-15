@@ -1,3 +1,4 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { fetchMerchants, type Merchant } from '../api/merchants'
 import { MerchantIcon } from '../components/Merchant/MerchantIcon'
 import { MerchantSheet } from '../components/Merchant/MerchantSheet'
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react'
 import type { CSSProperties, ReactNode, RefObject } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import {
   createTransaction,
   fetchAccounts,
@@ -468,7 +469,8 @@ function CategoryPage({
 }
 
 export function TallyPage() {
-  const navigate = useNavigate()
+  const { ledger, signal } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const location = useLocation()
   const toast = useToast()
   const savingRef = useRef(false)
@@ -491,11 +493,11 @@ export function TallyPage() {
 
   useLayoutEffect(() => {
     const input = amountInputRef.current
-    if (isEditing || isCategoryPage || hasAutoFocusedAmount.current || !input) return
+    if (ledger.isArchived || isEditing || isCategoryPage || hasAutoFocusedAmount.current || !input) return
 
     hasAutoFocusedAmount.current = true
     input.focus({ preventScroll: true })
-  }, [isCategoryPage, isEditing])
+  }, [isCategoryPage, isEditing, ledger.isArchived])
 
   const routeState = location.state as {
     returnTo?: unknown
@@ -503,14 +505,16 @@ export function TallyPage() {
   } | null
   const returnTo =
     routeState?.returnTo === '/flow' ||
+    routeState?.returnTo === '/search' ||
     routeState?.returnTo === '/home' ||
     routeState?.returnTo === '/bill'
       ? routeState.returnTo
       : isEditing
         ? '/flow'
         : '/home'
+  const returnsToFlow = returnTo === '/flow' || returnTo === '/search'
   const returnPath =
-    returnTo === '/flow'
+    returnsToFlow
       ? returnTo + (routeState?.returnSearch ?? '')
       : returnTo
   const [merchants, setMerchants] = useState<Merchant[]>([])
@@ -523,7 +527,7 @@ export function TallyPage() {
     let active = true
     setMerchantsLoading(true)
     setMerchantError(undefined)
-    fetchMerchants()
+    fetchMerchants(ledger.id, signal())
       .then((items) => {
         if (active) setMerchants(items)
       })
@@ -536,7 +540,7 @@ export function TallyPage() {
     return () => {
       active = false
     }
-  }, [merchantsRetry])
+  }, [ledger.id, signal, merchantsRetry])
   const [projects, setProjects] = useState<ExpenseProject[]>([])
   const [expenseProjectId, setExpenseProjectId] = useState<string | null>(null)
   const [projectOpen, setProjectOpen] = useState(false)
@@ -547,7 +551,7 @@ export function TallyPage() {
     let active = true
     setProjectsLoading(true)
     setProjectError(undefined)
-    fetchExpenseProjects()
+    fetchExpenseProjects(ledger.id, 'active', signal())
       .then((items) => {
         if (active) setProjects(items)
       })
@@ -560,7 +564,7 @@ export function TallyPage() {
     return () => {
       active = false
     }
-  }, [projectsRetry])
+  }, [ledger.id, signal, projectsRetry])
   const [members, setMembers] = useState<LedgerMember[]>([])
   const [memberId, setMemberId] = useState<string | null>(null)
   const [memberError, setMemberError] = useState<string>()
@@ -571,7 +575,7 @@ export function TallyPage() {
     let active = true
     setMembersLoading(true)
     setMemberError(undefined)
-    fetchMembers()
+    fetchMembers(ledger.id, signal())
       .then((items) => {
         if (active) setMembers(items)
       })
@@ -584,7 +588,7 @@ export function TallyPage() {
     return () => {
       active = false
     }
-  }, [membersRetry])
+  }, [ledger.id, signal, membersRetry])
   const [type, setType] = useState<TallyType>('expense')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState<Category>()
@@ -617,8 +621,8 @@ export function TallyPage() {
       const [accountsResult, expenseResult, incomeResult] =
         await Promise.allSettled([
           fetchAccounts(),
-          fetchCategories(1),
-          fetchCategories(2),
+          fetchCategories(ledger.id, 1, signal()),
+          fetchCategories(ledger.id, 2, signal()),
         ])
 
       if (!active) return
@@ -654,7 +658,7 @@ export function TallyPage() {
     return () => {
       active = false
     }
-  }, [toast])
+  }, [ledger.id, signal, toast])
 
   useEffect(() => {
     if (!isEditing) return
@@ -670,7 +674,7 @@ export function TallyPage() {
     let active = true
     setDetailError(undefined)
     setIsLoadingDetail(true)
-    fetchTransaction(transactionId)
+    fetchTransaction(ledger.id, transactionId, signal())
       .then((result) => {
         if (active) setTransaction(result)
       })
@@ -687,7 +691,7 @@ export function TallyPage() {
     return () => {
       active = false
     }
-  }, [detailRetryKey, isEditing, isValidTransactionId, transactionId])
+  }, [ledger.id, signal, detailRetryKey, isEditing, isValidTransactionId, transactionId])
 
   useEffect(() => {
     if (!transaction || isLoadingResources) return
@@ -771,7 +775,8 @@ export function TallyPage() {
   }
 
   const handleSave = async (action: 'continue' | 'return') => {
-    if (savingRef.current || (isEditing && !isDetailHydrated)) return
+    if (ledger.isArchived || savingRef.current || (isEditing && !isDetailHydrated)) return
+    const ledgerSignal = signal()
 
     const cents = amountToCents(amount)
     if (!cents) {
@@ -826,8 +831,9 @@ export function TallyPage() {
         timePrecision,
         remark: note.trim() || undefined,
       }
-      if (isEditing) await updateTransaction(transactionId!, payload)
-      else await createTransaction(payload)
+      if (isEditing) await updateTransaction(ledger.id, transactionId!, payload)
+      else await createTransaction(ledger.id, payload)
+      if (ledgerSignal.aborted) return
       toast.success(isEditing ? '修改成功' : '记账成功')
       if (action === 'continue') {
         setHasSavedEntry(true)
@@ -847,7 +853,7 @@ export function TallyPage() {
       }
       navigate(returnPath, {
         state:
-          returnTo === '/flow'
+          returnsToFlow
             ? { refreshFlow: true, restoreFlow: true }
             : undefined,
       })
@@ -904,7 +910,7 @@ export function TallyPage() {
     account?.name ??
     (isLoadingResources ? '加载中…' : accountError ? '加载失败' : '请选择')
   const isInteractionDisabled =
-    saveAction !== undefined || (isEditing && !isDetailHydrated)
+    ledger.isArchived || saveAction !== undefined || (isEditing && !isDetailHydrated)
 
   return (
     <main
@@ -927,11 +933,11 @@ export function TallyPage() {
     >
       <div className="tally-page__content">
         <TallyHeader
-          title={isEditing ? '编辑流水' : '记一笔'}
+          title={ledger.name + (ledger.isArchived ? ' · 已归档' : isEditing ? ' · 编辑流水' : ' · 记一笔')}
           onBack={() =>
             navigate(returnPath, {
               state:
-                returnTo === '/flow'
+                returnsToFlow
                   ? { restoreFlow: true, refreshFlow: hasSavedEntry }
                   : undefined,
             })

@@ -1,3 +1,4 @@
+import { resolveLedgerId } from './personal-ledger.service'
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import dayjs from 'dayjs'
@@ -41,7 +42,12 @@ export class ReportService {
     private readonly ledger: LedgerService,
   ) {}
 
-  async dashboard(userId: number) {
+  async dashboard(userId: number, requestedLedgerId?: string) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      requestedLedgerId,
+    )
     const currentMonth = dayjs().tz(ZONE).format('YYYY-MM')
     const month = this.monthRange(currentMonth)
     const previousMonth = this.monthRange(
@@ -66,13 +72,14 @@ export class ReportService {
       weekSummary,
       recent,
     ] = await Promise.all([
-      this.summary(userId, month.start, month.end),
-      this.summary(userId, previousMonth.start, previousMonth.end),
-      this.summary(userId, today.start, today.end),
-      this.summary(userId, week.start, week.end),
+      this.summary(userId, ledgerId, month.start, month.end),
+      this.summary(userId, ledgerId, previousMonth.start, previousMonth.end),
+      this.summary(userId, ledgerId, today.start, today.end),
+      this.summary(userId, ledgerId, week.start, week.end),
       this.ledger.listRecentTransactions(
         userId,
         DASHBOARD_RECENT_TRANSACTION_LIMIT,
+        ledgerId,
       ),
     ])
     return {
@@ -101,6 +108,11 @@ export class ReportService {
       query.view === 'month'
         ? this.monthRange(query.month!)
         : this.yearRange(query.year!)
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      query.ledgerId,
+    )
     const aggregate = (field: 'accountId' | 'targetAccountId') =>
       this.dataSource
         .getRepository(Transaction)
@@ -108,7 +120,10 @@ export class ReportService {
         .select(`t.${field}`, 'accountId')
         .addSelect('t.transactionType', 'transactionType')
         .addSelect('COUNT(*)', 'count')
-        .where('t.userId = :userId', { userId })
+        .where('t.userId = :userId AND t.ledgerId = :ledgerId', {
+          userId,
+          ledgerId,
+        })
         .andWhere('t.deletedAt IS NULL')
         .andWhere('t.transactionTime >= :start AND t.transactionTime < :end', {
           start,
@@ -205,6 +220,11 @@ export class ReportService {
   }
 
   async trend(userId: number, query: TrendQueryDto) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      query.ledgerId,
+    )
     let start: Date
     let end: Date
     let unit: 'day' | 'month' = 'day'
@@ -243,8 +263,8 @@ export class ReportService {
         'income',
       )
       .where(
-        't.userId = :userId AND t.transactionTime >= :start AND t.transactionTime < :end',
-        { userId, start, end },
+        't.userId = :userId AND t.ledgerId = :ledgerId AND t.transactionTime >= :start AND t.transactionTime < :end',
+        { userId, ledgerId, start, end },
       )
       .andWhere('t.transactionType IN (1, 2)')
     if (query.accountId)
@@ -271,6 +291,11 @@ export class ReportService {
   }
 
   async categories(userId: number, query: CategoryReportQueryDto) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      query.ledgerId,
+    )
     if (new Date(query.startTime) >= new Date(query.endTime)) {
       throw new BadRequestException('结束时间必须晚于开始时间')
     }
@@ -314,10 +339,14 @@ export class ReportService {
         'hasChildren',
       )
       .addSelect('SUM(t.amount)', 'amount')
-      .where('t.userId = :userId AND t.transactionType = :transactionType', {
-        userId,
-        transactionType: query.transactionType,
-      })
+      .where(
+        't.userId = :userId AND t.ledgerId = :ledgerId AND t.transactionType = :transactionType',
+        {
+          userId,
+          ledgerId,
+          transactionType: query.transactionType,
+        },
+      )
       .andWhere('t.transactionTime >= :start AND t.transactionTime < :end', {
         start: new Date(query.startTime),
         end: new Date(query.endTime),
@@ -364,9 +393,18 @@ export class ReportService {
   }
 
   async yearlyBill(userId: number, query: YearQueryDto) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      query.ledgerId,
+    )
     const range = this.yearRange(query.year)
-    const trend = await this.trend(userId, { view: 'year', year: query.year })
-    const summary = await this.summary(userId, range.start, range.end)
+    const trend = await this.trend(userId, {
+      view: 'year',
+      year: query.year,
+      ledgerId,
+    })
+    const summary = await this.summary(userId, ledgerId, range.start, range.end)
     return {
       year: query.year,
       ...this.withBalance(summary),
@@ -375,13 +413,19 @@ export class ReportService {
   }
 
   async monthlyBill(userId: number, query: MonthQueryDto) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      query.ledgerId,
+    )
     const range = this.monthRange(query.month)
     const [summary, trend, categories, transactions] = await Promise.all([
-      this.summary(userId, range.start, range.end),
-      this.trend(userId, { view: 'month', month: query.month }),
+      this.summary(userId, ledgerId, range.start, range.end),
+      this.trend(userId, { view: 'month', month: query.month, ledgerId }),
       Promise.all(
         [1, 2].map((transactionType) =>
           this.categories(userId, {
+            ledgerId,
             transactionType: transactionType as 1 | 2,
             startTime: range.start.toISOString(),
             endTime: range.end.toISOString(),
@@ -394,6 +438,7 @@ export class ReportService {
           startTime: range.start.toISOString(),
           endTime: range.end.toISOString(),
         }),
+        ledgerId,
       ),
     ])
     return {
@@ -408,6 +453,7 @@ export class ReportService {
 
   private async summary(
     userId: number,
+    ledgerId: string,
     start: Date,
     end: Date,
   ): Promise<{ income: string; expense: string }> {
@@ -423,8 +469,8 @@ export class ReportService {
         'income',
       )
       .where(
-        't.userId = :userId AND t.transactionTime >= :start AND t.transactionTime < :end',
-        { userId, start, end },
+        't.userId = :userId AND t.ledgerId = :ledgerId AND t.transactionTime >= :start AND t.transactionTime < :end',
+        { userId, ledgerId, start, end },
       )
       .andWhere('t.transactionType IN (1, 2)')
       .getRawOne()) as SummaryRow

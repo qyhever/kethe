@@ -1,9 +1,10 @@
+import { useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { Loading } from '../components/Loading'
 import { SettingsHeader } from '../components/SettingsHeader'
 import './AccountTransactionsPage.css'
 import { AlertCircle, Check, ChevronDown, Circle, Edit3, Ellipsis, LoaderCircle, Plus, Power, RotateCcw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { createAccount, fetchAccount, fetchAccountOptions, fetchAccounts, removeAccount, updateAccount } from '../api/ledger'
 import type { AccountOptions, AccountTypeOption, CreateAccountPayload, LedgerAccount, UpdateAccountPayload } from '../api/types'
 import { AccountIcon, AccountIconSheet, AccountRow, Money } from '../components/Account/AccountUI'
@@ -28,7 +29,7 @@ function useAccountOptions() {
 }
 
 export function AccountSettingsPage() {
-  const navigate = useNavigate()
+  const navigate = useLedgerNavigate()
   const { options } = useAccountOptions()
   const [accounts, setAccounts] = useState<LedgerAccount[]>([])
   const [loading, setLoading] = useState(true)
@@ -67,7 +68,7 @@ export function AccountSettingsPage() {
 }
 
 export function AccountCreatePage({ details = false }: { details?: boolean }) {
-  const navigate = useNavigate()
+  const navigate = useLedgerNavigate()
   const [search] = useSearchParams()
   const { options, error, reload } = useAccountOptions()
   const selectedTypeFromSearch = optionFor(options, Number(search.get('type')))
@@ -125,7 +126,7 @@ function Steps({ current }: { current: 1 | 2 }) {
 
 export function AccountDetailPage() {
   const { id = '' } = useParams()
-  const navigate = useNavigate()
+  const navigate = useLedgerNavigate()
   const toast = useToast()
   const { options } = useAccountOptions()
   const [account, setAccount] = useState<LedgerAccount | null>(null)
@@ -162,7 +163,7 @@ export function AccountDetailPage() {
 function DetailSection({ title, rows }: { title: string; rows: string[][] }) { return <section className="account-detail__info"><h2>{title}</h2>{rows.map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</section> }
 
 export function AccountEditPage() {
-  const { id = '' } = useParams(); const navigate = useNavigate(); const { options, error: optionsError, reload } = useAccountOptions()
+  const { id = '' } = useParams(); const navigate = useLedgerNavigate(); const { options, error: optionsError, reload } = useAccountOptions()
   const [account, setAccount] = useState<LedgerAccount | null>(null); const [error, setError] = useState('')
   useEffect(() => { void fetchAccount(id).then(setAccount).catch((caught) => setError(errorMessage(caught, '加载账户失败'))) }, [id])
   if (error || optionsError) return <main className="settings-layout account-page"><SettingsHeader title="编辑账户" onBack={() => navigate(-1)} /><PageStatus text={error || optionsError} retry={error ? undefined : reload} /></main>
@@ -175,7 +176,7 @@ function centsToYuan(value: string) { const amount = BigInt(value || '0'); const
 function yuanToCents(value: string) { const match = /^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/.exec(value.trim()); return match ? (BigInt(match[1]) * 100n + BigInt((match[2] ?? '').padEnd(2, '0') || '0')).toString() : null }
 
 function AccountFormPage({ options, selectedType, initialSubType, account, onBack }: { options: AccountOptions; selectedType: AccountTypeOption; initialSubType: number | ''; account?: LedgerAccount; onBack: () => void }) {
-  const navigate = useNavigate(); const toast = useToast(); const [saving, setSaving] = useState(false); const [iconOpen, setIconOpen] = useState(false)
+  const navigate = useLedgerNavigate(); const toast = useToast(); const [saving, setSaving] = useState(false); const [iconOpen, setIconOpen] = useState(false)
   const [form, setForm] = useState<FormState>(() => ({ name: account?.name ?? '', accountType: selectedType.value, accountSubType: account?.accountSubType ?? initialSubType, accountNature: account?.accountNature ?? selectedType.defaultNature ?? 1, initialAmount: account ? centsToYuan(account.initialBalance) : '', institutionName: account?.institutionName ?? '', accountNumberLast4: account?.accountNumberLast4 ?? '', creditLimit: account?.creditLimit ? centsToYuan(account.creditLimit) : '', iconKey: account?.iconKey ?? defaultIconKey(options, selectedType.value, initialSubType) ?? '', includeInNetWorth: account?.includeInNetWorth ?? initialSubType !== CASH_VOUCHER, remark: account?.remark ?? '' }))
   const type = optionFor(options, form.accountType)!; const subType = type.subTypes.find((item) => item.value === form.accountSubType); const locked = Boolean(account?.hasTransactions); const icons = options.accountIcons.filter((icon) => icon.supportedTypes.includes(form.accountType)); const submitLock = useRef(false)
   const changeType = (value: number) => { const next = optionFor(options, value); if (!next) return; const subtype = next.subTypes[0]?.value ?? ''; setForm((current) => ({ ...current, accountType: value, accountSubType: subtype, accountNature: next.defaultNature ?? current.accountNature, institutionName: next.supportsInstitution ? current.institutionName : '', accountNumberLast4: '', creditLimit: next.supportsCreditLimit ? current.creditLimit : '', iconKey: defaultIconKey(options, value, subtype) ?? '', includeInNetWorth: subtype !== CASH_VOUCHER })) }

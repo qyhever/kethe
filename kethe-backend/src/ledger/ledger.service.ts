@@ -1,3 +1,9 @@
+import {
+  ensureWritableLedger,
+  resolveLedger,
+  resolveLedgerId,
+  resolveWritableLedgerId,
+} from './personal-ledger.service'
 import { IconService } from '../icons/icon.service'
 import { Merchant } from './entities/merchant.entity'
 import { ExpenseProject } from './entities/expense-project.entity'
@@ -64,6 +70,7 @@ interface CategoryRow {
 }
 
 interface TransactionRow {
+  ledgerId: string
   merchantId: string | null
   merchantName: string | null
   merchantIconKey: string | null
@@ -127,7 +134,16 @@ export class LedgerService {
     return items.map((item) => ({ ...item, id: String(item.id) }))
   }
 
-  async listCategories(userId: number, categoryType?: number) {
+  async listCategories(
+    userId: number,
+    categoryType?: number,
+    requestedLedgerId?: string,
+  ) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      requestedLedgerId,
+    )
     const qb = this.categories
       .createQueryBuilder('c')
       .leftJoin(CategoryIcon, 'i', 'i.id = c.iconId')
@@ -146,7 +162,10 @@ export class LedgerService {
         'i.svgContent svgContent',
         'i.color iconColor',
       ])
-      .where('c.userId = :userId', { userId })
+      .where('c.userId = :userId AND c.ledgerId = :ledgerId', {
+        userId,
+        ledgerId,
+      })
       .andWhere('c.isEnabled = :isEnabled', { isEnabled: true })
       .orderBy('c.sortOrder', 'ASC')
       .addOrderBy('c.id', 'ASC')
@@ -180,125 +199,188 @@ export class LedgerService {
     }))
   }
 
-  async createCategory(userId: number, dto: CreateCategoryDto) {
-    let parent: Category | null = null
-    if (dto.parentId) {
-      parent = await this.categories.findOneBy({
-        id: dto.parentId,
+  async createCategory(
+    userId: number,
+    dto: CreateCategoryDto,
+    requestedLedgerId?: string,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const ledgerId = await resolveWritableLedgerId(
+        manager,
         userId,
-        isEnabled: true,
-      })
-      if (!parent) throw new BadRequestException('父分类不存在或无权访问')
-      if (parent.parentId) throw new BadRequestException('支出分类最多支持两级')
-      if (dto.categoryType !== 1 || parent.categoryType !== dto.categoryType) {
-        throw new BadRequestException(
-          '收入不支持子分类，且父子分类类型必须一致',
-        )
-      }
-    }
-    if (
-      dto.iconId &&
-      !(await this.icons.existsBy({ id: dto.iconId, isEnabled: true }))
-    ) {
-      throw new BadRequestException('分类图标不存在或已停用')
-    }
-    const entity = this.categories.create({
-      userId,
-      categoryType: dto.categoryType,
-      parentId: parent?.id ?? null,
-      name: dto.name.trim(),
-      remark: dto.remark?.trim() || null,
-      iconId: dto.iconId ?? null,
-      systemKey: null,
-      isSystemDefault: false,
-      sortOrder: dto.sortOrder ?? 0,
-      isEnabled: true,
-    })
-    return this.categories.save(entity)
-  }
-
-  async updateCategory(userId: number, id: string, dto: UpdateCategoryDto) {
-    const entity = await this.categories.findOneBy({ id, userId })
-    if (!entity) throw new NotFoundException('分类不存在')
-    if (
-      dto.iconId &&
-      dto.iconId !== entity.iconId &&
-      !(await this.icons.existsBy({ id: dto.iconId, isEnabled: true }))
-    ) {
-      throw new BadRequestException('分类图标不存在或已停用')
-    }
-    if (dto.parentId !== undefined) {
-      if (dto.parentId === id)
-        throw new BadRequestException('分类不能作为自己的父分类')
-      if (dto.parentId === null) {
-        entity.parentId = null
-      } else {
-        if (entity.categoryType !== 1)
-          throw new BadRequestException('收入不支持子分类')
-        const parent = await this.categories.findOneBy({
+        requestedLedgerId,
+      )
+      const categories = manager.getRepository(Category)
+      let parent: Category | null = null
+      if (dto.parentId) {
+        parent = await categories.findOneBy({
           id: dto.parentId,
           userId,
+          ledgerId,
           isEnabled: true,
         })
         if (!parent) throw new BadRequestException('父分类不存在或无权访问')
-        if (parent.categoryType !== entity.categoryType)
-          throw new BadRequestException('父子分类类型必须一致')
         if (parent.parentId)
           throw new BadRequestException('支出分类最多支持两级')
-        if (await this.categories.existsBy({ parentId: id, userId }))
-          throw new BadRequestException('包含子分类的一级分类不能设为子分类')
-        entity.parentId = parent.id
+        if (
+          dto.categoryType !== 1 ||
+          parent.categoryType !== dto.categoryType
+        ) {
+          throw new BadRequestException(
+            '收入不支持子分类，且父子分类类型必须一致',
+          )
+        }
       }
-    }
-    if (dto.name !== undefined) entity.name = dto.name.trim()
-    if (dto.remark !== undefined) entity.remark = dto.remark?.trim() || null
-    if (dto.iconId !== undefined) entity.iconId = dto.iconId
-    if (dto.sortOrder !== undefined) entity.sortOrder = dto.sortOrder
-    if (dto.isEnabled !== undefined) entity.isEnabled = dto.isEnabled
-    return this.categories.save(entity)
+      if (
+        dto.iconId &&
+        !(await this.icons.existsBy({ id: dto.iconId, isEnabled: true }))
+      ) {
+        throw new BadRequestException('分类图标不存在或已停用')
+      }
+      const entity = categories.create({
+        userId,
+        ledgerId,
+        categoryType: dto.categoryType,
+        parentId: parent?.id ?? null,
+        name: dto.name.trim(),
+        remark: dto.remark?.trim() || null,
+        iconId: dto.iconId ?? null,
+        systemKey: null,
+        isSystemDefault: false,
+        sortOrder: dto.sortOrder ?? 0,
+        isEnabled: true,
+      })
+      return categories.save(entity)
+    })
   }
 
-  async orderCategories(userId: number, dto: UpdateOrderDto) {
-    const uniqueIds = [...new Set(dto.items.map((item) => item.id))]
-    if (uniqueIds.length !== dto.items.length)
-      throw new BadRequestException('分类 ID 不能重复')
-    const entities = await this.categories.findBy({ userId, id: In(uniqueIds) })
-    if (entities.length !== uniqueIds.length)
-      throw new BadRequestException('分类不存在或无权访问')
-    if (entities.length > 1) {
-      const first = entities[0]
-      const sameLevel = entities.every(
-        (entity) =>
-          entity.categoryType === first.categoryType &&
-          entity.parentId === first.parentId,
+  async updateCategory(
+    userId: number,
+    id: string,
+    dto: UpdateCategoryDto,
+    requestedLedgerId?: string,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const ledgerId = await resolveWritableLedgerId(
+        manager,
+        userId,
+        requestedLedgerId,
       )
-      if (!sameLevel) throw new BadRequestException('只能排序同级分类')
-    }
-    const order = new Map(dto.items.map((item) => [item.id, item.sortOrder]))
-    for (const entity of entities)
-      entity.sortOrder = order.get(String(entity.id))!
-    await this.categories.save(entities)
-    return null
+      const categories = manager.getRepository(Category)
+      const entity = await categories.findOneBy({ id, userId, ledgerId })
+      if (!entity) throw new NotFoundException('分类不存在')
+      if (
+        dto.iconId &&
+        dto.iconId !== entity.iconId &&
+        !(await this.icons.existsBy({ id: dto.iconId, isEnabled: true }))
+      ) {
+        throw new BadRequestException('分类图标不存在或已停用')
+      }
+      if (dto.parentId !== undefined) {
+        if (dto.parentId === id)
+          throw new BadRequestException('分类不能作为自己的父分类')
+        if (dto.parentId === null) {
+          entity.parentId = null
+        } else {
+          if (entity.categoryType !== 1)
+            throw new BadRequestException('收入不支持子分类')
+          const parent = await categories.findOneBy({
+            id: dto.parentId,
+            userId,
+            ledgerId,
+            isEnabled: true,
+          })
+          if (!parent) throw new BadRequestException('父分类不存在或无权访问')
+          if (parent.categoryType !== entity.categoryType)
+            throw new BadRequestException('父子分类类型必须一致')
+          if (parent.parentId)
+            throw new BadRequestException('支出分类最多支持两级')
+          if (await categories.existsBy({ parentId: id, userId, ledgerId }))
+            throw new BadRequestException('包含子分类的一级分类不能设为子分类')
+          entity.parentId = parent.id
+        }
+      }
+      if (dto.name !== undefined) entity.name = dto.name.trim()
+      if (dto.remark !== undefined) entity.remark = dto.remark?.trim() || null
+      if (dto.iconId !== undefined) entity.iconId = dto.iconId
+      if (dto.sortOrder !== undefined) entity.sortOrder = dto.sortOrder
+      if (dto.isEnabled !== undefined) entity.isEnabled = dto.isEnabled
+      return categories.save(entity)
+    })
   }
 
-  async deleteCategory(userId: number, id: string) {
-    const entity = await this.categories.findOneBy({ id, userId })
-    if (!entity) throw new NotFoundException('分类不存在')
-    const referenced = await this.transactions.existsBy({ categoryId: id })
-    const hasChildren = await this.categories.existsBy({ parentId: id, userId })
-    if (entity.isSystemDefault || referenced || hasChildren) {
-      entity.isEnabled = false
-      await this.categories.save(entity)
-      if (hasChildren) {
-        await this.categories.update(
-          { parentId: id, userId },
-          { isEnabled: false },
+  async orderCategories(
+    userId: number,
+    dto: UpdateOrderDto,
+    requestedLedgerId?: string,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const ledgerId = await resolveWritableLedgerId(
+        manager,
+        userId,
+        requestedLedgerId,
+      )
+      const categories = manager.getRepository(Category)
+      const uniqueIds = [...new Set(dto.items.map((item) => item.id))]
+      if (uniqueIds.length !== dto.items.length)
+        throw new BadRequestException('分类 ID 不能重复')
+      const entities = await categories.findBy({
+        userId,
+        ledgerId,
+        id: In(uniqueIds),
+      })
+      if (entities.length !== uniqueIds.length)
+        throw new BadRequestException('分类不存在或无权访问')
+      if (entities.length > 1) {
+        const first = entities[0]
+        const sameLevel = entities.every(
+          (entity) =>
+            entity.categoryType === first.categoryType &&
+            entity.parentId === first.parentId,
         )
+        if (!sameLevel) throw new BadRequestException('只能排序同级分类')
       }
-      return { action: 'disabled' as const }
-    }
-    await this.categories.softRemove(entity)
-    return { action: 'deleted' as const }
+      const order = new Map(dto.items.map((item) => [item.id, item.sortOrder]))
+      for (const entity of entities)
+        entity.sortOrder = order.get(String(entity.id))!
+      await categories.save(entities)
+      return null
+    })
+  }
+
+  async deleteCategory(userId: number, id: string, requestedLedgerId?: string) {
+    return this.dataSource.transaction(async (manager) => {
+      const ledgerId = await resolveWritableLedgerId(
+        manager,
+        userId,
+        requestedLedgerId,
+      )
+      const categories = manager.getRepository(Category)
+      const entity = await categories.findOneBy({ id, userId, ledgerId })
+      if (!entity) throw new NotFoundException('分类不存在')
+      const referenced = await manager.getRepository(Transaction).exists({
+        where: { userId, ledgerId, categoryId: id },
+        withDeleted: true,
+      })
+      const hasChildren = await categories.existsBy({
+        parentId: id,
+        userId,
+        ledgerId,
+      })
+      if (entity.isSystemDefault || referenced || hasChildren) {
+        entity.isEnabled = false
+        await categories.save(entity)
+        if (hasChildren) {
+          await categories.update(
+            { parentId: id, userId, ledgerId },
+            { isEnabled: false },
+          )
+        }
+        return { action: 'disabled' as const }
+      }
+      await categories.softRemove(entity)
+      return { action: 'deleted' as const }
+    })
   }
 
   async listAccounts(userId: number) {
@@ -513,8 +595,20 @@ export class LedgerService {
     return null
   }
 
-  async createTransaction(userId: number, dto: CreateTransactionDto) {
+  async createTransaction(
+    userId: number,
+    dto: CreateTransactionDto,
+    requestedLedgerId?: string,
+  ) {
     return this.dataSource.transaction(async (manager) => {
+      const ledger = await resolveLedger(
+        manager,
+        userId,
+        requestedLedgerId,
+        true,
+      )
+      ensureWritableLedger(ledger)
+      const ledgerId = String(ledger.id)
       const accountIds = [dto.accountId, dto.targetAccountId].filter(
         (id): id is string => !!id,
       )
@@ -522,20 +616,28 @@ export class LedgerService {
       const category = await this.validateTransactionResources(
         manager,
         userId,
+        ledgerId,
         dto,
         accounts,
       )
       const expenseProjectId = await this.resolveExpenseProject(
         manager,
         userId,
+        ledgerId,
         dto,
       )
-      const memberId = await this.resolveMember(manager, userId, dto)
-      const merchantId = await this.resolveMerchant(manager, userId, dto)
+      const memberId = await this.resolveMember(manager, userId, ledgerId, dto)
+      const merchantId = await this.resolveMerchant(
+        manager,
+        userId,
+        ledgerId,
+        dto,
+      )
       const entity = manager.getRepository(Transaction).create({
         merchantId,
         expenseProjectId,
         memberId,
+        ledgerId,
         userId,
         transactionType: dto.transactionType,
         amount: dto.amount,
@@ -550,7 +652,7 @@ export class LedgerService {
       this.applyBalance(accounts, entity, 1)
       await manager.getRepository(Account).save([...accounts.values()])
       const saved = await manager.getRepository(Transaction).save(entity)
-      return this.getTransactionWithManager(manager, userId, saved.id)
+      return this.getTransactionWithManager(manager, userId, saved.id, ledgerId)
     })
   }
 
@@ -558,14 +660,23 @@ export class LedgerService {
     userId: number,
     id: string,
     dto: CreateTransactionDto,
+    requestedLedgerId?: string,
   ) {
     return this.dataSource.transaction(async (manager) => {
+      const ledger = await resolveLedger(
+        manager,
+        userId,
+        requestedLedgerId,
+        true,
+      )
+      const ledgerId = String(ledger.id)
       const repository = manager.getRepository(Transaction)
       const old = await repository.findOne({
-        where: { id, userId },
+        where: { id, userId, ledgerId },
         lock: { mode: 'pessimistic_write' },
       })
       if (!old) throw new NotFoundException('流水不存在')
+      ensureWritableLedger(ledger)
       const accountIds = [
         old.accountId,
         old.targetAccountId,
@@ -576,24 +687,28 @@ export class LedgerService {
       const category = await this.validateTransactionResources(
         manager,
         userId,
+        ledgerId,
         dto,
         accounts,
       )
       const memberId = await this.resolveMember(
         manager,
         userId,
+        ledgerId,
         dto,
         old.memberId,
       )
       const expenseProjectId = await this.resolveExpenseProject(
         manager,
         userId,
+        ledgerId,
         dto,
         old.expenseProjectId,
       )
       const merchantId = await this.resolveMerchant(
         manager,
         userId,
+        ledgerId,
         dto,
         old.merchantId,
       )
@@ -615,18 +730,30 @@ export class LedgerService {
       this.applyBalance(accounts, old, 1)
       await manager.getRepository(Account).save([...accounts.values()])
       await repository.save(old)
-      return this.getTransactionWithManager(manager, userId, id)
+      return this.getTransactionWithManager(manager, userId, id, ledgerId)
     })
   }
 
-  async deleteTransaction(userId: number, id: string) {
+  async deleteTransaction(
+    userId: number,
+    id: string,
+    requestedLedgerId?: string,
+  ) {
     return this.dataSource.transaction(async (manager) => {
+      const ledger = await resolveLedger(
+        manager,
+        userId,
+        requestedLedgerId,
+        true,
+      )
+      const ledgerId = String(ledger.id)
       const repository = manager.getRepository(Transaction)
       const entity = await repository.findOne({
-        where: { id, userId },
+        where: { id, userId, ledgerId },
         lock: { mode: 'pessimistic_write' },
       })
       if (!entity) throw new NotFoundException('流水不存在')
+      ensureWritableLedger(ledger)
       const accounts = await this.lockAccounts(
         manager,
         userId,
@@ -641,20 +768,33 @@ export class LedgerService {
     })
   }
 
-  getTransaction(userId: number, id: string) {
-    return this.getTransactionWithManager(this.dataSource.manager, userId, id)
+  async getTransaction(userId: number, id: string, requestedLedgerId?: string) {
+    const manager = this.dataSource.manager
+    const ledgerId = await resolveLedgerId(manager, userId, requestedLedgerId)
+    return this.getTransactionWithManager(manager, userId, id, ledgerId)
   }
 
-  async listTransactions(userId: number, query: TransactionQueryDto) {
+  async listTransactions(
+    userId: number,
+    query: TransactionQueryDto,
+    requestedLedgerId?: string,
+  ) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      requestedLedgerId,
+    )
     const listQuery = this.transactionQuery(
       this.dataSource.manager,
       userId,
       query,
+      ledgerId,
     )
     const summaryQuery = this.transactionQuery(
       this.dataSource.manager,
       userId,
       query,
+      ledgerId,
     )
       .select([
         "DATE_FORMAT(CONVERT_TZ(t.transactionTime, '+00:00', '+08:00'), '%Y') year",
@@ -674,6 +814,10 @@ export class LedgerService {
       listQuery.getCount(),
       summaryQuery.getRawMany<TransactionSummaryRow>(),
     ])
+    const currentPage = query.currentPage ?? 1
+    const pageSize = query.pageSize ?? 20
+    if (query.currentPage !== undefined || query.pageSize !== undefined)
+      listQuery.offset((currentPage - 1) * pageSize).limit(pageSize)
     const rows = await listQuery
       .orderBy('t.transactionTime', 'DESC')
       .addOrderBy('t.id', 'DESC')
@@ -684,8 +828,8 @@ export class LedgerService {
       groups,
       summaries: this.transactionSummaries(summaryRows),
       total,
-      currentPage: query.currentPage,
-      pageSize: query.pageSize,
+      currentPage,
+      pageSize,
     }
   }
 
@@ -732,11 +876,21 @@ export class LedgerService {
     }))
   }
 
-  async listRecentTransactions(userId: number, limit: number) {
+  async listRecentTransactions(
+    userId: number,
+    limit: number,
+    requestedLedgerId?: string,
+  ) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      requestedLedgerId,
+    )
     const rows = await this.transactionQuery(
       this.dataSource.manager,
       userId,
       new TransactionQueryDto(),
+      ledgerId,
     )
       .orderBy('t.transactionTime', 'DESC')
       .addOrderBy('t.id', 'DESC')
@@ -774,11 +928,21 @@ export class LedgerService {
     }
   }
 
-  async listAllTransactions(userId: number, query: TransactionQueryDto) {
+  async listAllTransactions(
+    userId: number,
+    query: TransactionQueryDto,
+    requestedLedgerId?: string,
+  ) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      requestedLedgerId,
+    )
     const rows = await this.transactionQuery(
       this.dataSource.manager,
       userId,
       query,
+      ledgerId,
     )
       .orderBy('t.transactionTime', 'DESC')
       .addOrderBy('t.id', 'DESC')
@@ -790,6 +954,7 @@ export class LedgerService {
     manager: DataSource['manager'],
     userId: number,
     query: TransactionQueryDto,
+    ledgerId: string,
   ) {
     const qb = manager
       .getRepository(Transaction)
@@ -824,6 +989,7 @@ export class LedgerService {
         'ep.iconKey expenseProjectIconKey',
         'ep.isArchived expenseProjectArchived',
         't.id id',
+        't.ledgerId ledgerId',
         't.memberId memberId',
         'm.name memberName',
         'm.iconKey memberIconKey',
@@ -847,7 +1013,10 @@ export class LedgerService {
         'ta.id targetAccountId',
         'ta.name targetAccountName',
       ])
-      .where('t.userId = :userId', { userId })
+      .where('t.userId = :userId AND t.ledgerId = :ledgerId', {
+        userId,
+        ledgerId,
+      })
     if (query.startTime)
       qb.andWhere('t.transactionTime >= :startTime', {
         startTime: new Date(query.startTime),
@@ -902,6 +1071,7 @@ export class LedgerService {
   private async resolveMerchant(
     manager: DataSource['manager'],
     userId: number,
+    ledgerId: string,
     dto: CreateTransactionDto,
     previous?: string | null,
   ) {
@@ -913,9 +1083,10 @@ export class LedgerService {
     const id =
       dto.merchantId === undefined ? (previous ?? null) : dto.merchantId
     if (id === null) return null
-    const item = await manager
-      .getRepository(Merchant)
-      .findOne({ where: { id, userId }, lock: { mode: 'pessimistic_write' } })
+    const item = await manager.getRepository(Merchant).findOne({
+      where: { id, userId, ledgerId },
+      lock: { mode: 'pessimistic_write' },
+    })
     if (!item) throw new BadRequestException('商家不存在或无权访问')
     return String(item.id)
   }
@@ -923,6 +1094,7 @@ export class LedgerService {
   private async resolveExpenseProject(
     manager: DataSource['manager'],
     userId: number,
+    ledgerId: string,
     dto: CreateTransactionDto,
     previous?: string | null,
   ) {
@@ -936,9 +1108,10 @@ export class LedgerService {
         ? (previous ?? null)
         : dto.expenseProjectId
     if (id === null) return null
-    const item = await manager
-      .getRepository(ExpenseProject)
-      .findOne({ where: { id, userId }, lock: { mode: 'pessimistic_write' } })
+    const item = await manager.getRepository(ExpenseProject).findOne({
+      where: { id, userId, ledgerId },
+      lock: { mode: 'pessimistic_write' },
+    })
     if (!item || (item.isArchived && id !== previous))
       throw new BadRequestException('消费项目不存在、已归档或无权访问')
     return String(item.id)
@@ -947,6 +1120,7 @@ export class LedgerService {
   private async resolveMember(
     manager: DataSource['manager'],
     userId: number,
+    ledgerId: string,
     dto: CreateTransactionDto,
     previous?: string | null,
   ) {
@@ -958,7 +1132,7 @@ export class LedgerService {
     const id = dto.memberId === undefined ? (previous ?? null) : dto.memberId
     if (id === null) return null
     const member = await manager.getRepository(Member).findOne({
-      where: { id, userId },
+      where: { id, userId, ledgerId },
       withDeleted: true,
       lock: { mode: 'pessimistic_write' },
     })
@@ -990,6 +1164,7 @@ export class LedgerService {
   private async validateTransactionResources(
     manager: DataSource['manager'],
     userId: number,
+    ledgerId: string,
     dto: CreateTransactionDto,
     accounts: Map<string, Account>,
   ) {
@@ -1016,7 +1191,7 @@ export class LedgerService {
       throw new BadRequestException('收支流水必须选择分类且不能指定目标账户')
     const category = await manager
       .getRepository(Category)
-      .findOneBy({ id: dto.categoryId, userId })
+      .findOneBy({ id: dto.categoryId, userId, ledgerId })
     if (!category || !category.isEnabled)
       throw new BadRequestException('分类不存在、已删除或已停用')
     if (category.categoryType !== Number(dto.transactionType))
@@ -1041,11 +1216,13 @@ export class LedgerService {
     manager: DataSource['manager'],
     userId: number,
     id: string,
+    ledgerId: string,
   ) {
     const row = await this.transactionQuery(
       manager,
       userId,
       new TransactionQueryDto(),
+      ledgerId,
     )
       .andWhere('t.id = :id', { id })
       .getRawOne<TransactionRow>()
@@ -1057,6 +1234,7 @@ export class LedgerService {
     return {
       ...row,
       id: String(row.id),
+      ledgerId: String(row.ledgerId),
       transactionType: Number(row.transactionType),
       timePrecision: Number(row.timePrecision),
       memberId: row.memberId == null ? null : String(row.memberId),

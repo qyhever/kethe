@@ -25,7 +25,7 @@ output_dir=$(cd -- "$output_dir" && pwd)
 trap 'echo "Export failed. Incomplete directory: $output_dir (do not import it)." >&2' ERR
 
 dictionary_tables=(icon_resources icon_scene_options account_icon_rules)
-user_tables=(categories accounts members expense_projects merchants transactions feedbacks)
+user_tables=()
 mysql_options=("--login-path=$login_path" --default-character-set=utf8mb4 "--database=$database" --batch --skip-column-names)
 dump_options=("--login-path=$login_path" --default-character-set=utf8mb4 --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-triggers)
 
@@ -37,6 +37,11 @@ if [[ $legacy_icon_table == 1 ]]; then
 else
   echo 'Legacy category_icons table is absent; exporting current icon dictionaries only.'
 fi
+ledger_table=$(mysql "${mysql_options[@]}" --execute="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='ledgers' AND table_type='BASE TABLE'")
+if [[ $ledger_table == 1 ]]; then
+  user_tables+=(ledgers)
+fi
+user_tables+=(categories accounts members expense_projects merchants transactions feedbacks)
 all_tables=(users "${dictionary_tables[@]}" "${user_tables[@]}")
 
 user_count=$(mysql "${mysql_options[@]}" --execute="SELECT COUNT(*) FROM users WHERE id=$user_id")

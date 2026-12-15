@@ -1,3 +1,4 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import {
   ArrowDown,
   ArrowLeft,
@@ -14,7 +15,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react'
-import { useNavigate } from 'react-router-dom'
+
 import {
   fetchAccounts,
   fetchCategoryReport,
@@ -356,7 +357,8 @@ function Donut({ report, kind }: { report: CategoryReport; kind: TransactionKind
 }
 
 export function ChartPage() {
-  const navigate = useNavigate()
+  const { ledger } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const toast = useToast()
   const today = useMemo(shanghaiToday, [])
   const currentWeek = useMemo(() => isoWeekForDate(today).value, [today])
@@ -421,8 +423,9 @@ export function ChartPage() {
           ? { view, month, accountId }
           : { view, year, accountId }
     Promise.all([
-      fetchTrend(currentQuery, controller.signal),
+      fetchTrend(ledger.id, currentQuery, controller.signal),
       fetchTrend(
+        ledger.id,
         {
           view: 'custom',
           startTime: toApiDate(priorRange.startDate),
@@ -432,6 +435,7 @@ export function ChartPage() {
         controller.signal,
       ),
       fetchCategoryReport(
+        ledger.id,
         {
           transactionType: kind === 'expense' ? 1 : 2,
           ...commonRange,
@@ -453,7 +457,7 @@ export function ChartPage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [accountId, kind, month, parent, priorRange, range, retryKey, view, week, year])
+  }, [ledger.id, accountId, kind, month, parent, priorRange, range, retryKey, view, week, year])
 
   const total = sumPoints(points, kind)
   const previousTotal = sumPoints(previousPoints, kind)
@@ -495,7 +499,7 @@ export function ChartPage() {
     <div className="chart-page">
       <main className="chart-content">
         <header className="chart-header">
-          <div className="chart-title-row"><h1>图表</h1><button type="button" onClick={() => navigate('/chart/account-transactions?source=chart')}>账户笔数</button></div>
+          <div className="chart-title-row"><h1>{ledger.name} · 图表</h1><button type="button" onClick={() => navigate('/chart/account-transactions?source=chart')}>账户笔数</button></div>
           <div className="chart-header__filters">
             <div className="chart-segment" aria-label="收支类型">
               {(['expense', 'income'] as const).map((item) => (
@@ -579,7 +583,7 @@ export function ChartPage() {
           </>
         )}
       </main>
-      <Tabbar activeTab="chart" onTabClick={handleTab} />
+      <Tabbar addDisabled={ledger.isArchived} activeTab="chart" onTabClick={handleTab} />
 
       <AccountSheet
         open={accountOpen}

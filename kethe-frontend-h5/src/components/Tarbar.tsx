@@ -27,10 +27,11 @@ const tabs: Tab[] = [
 
 interface TabbarProps {
   activeTab?: TabId
+  addDisabled?: boolean
   onTabClick?: (tabId: TabId) => void
 }
 
-export function Tabbar({ activeTab = 'home', onTabClick }: TabbarProps) {
+export function Tabbar({ activeTab = 'home', addDisabled = false, onTabClick }: TabbarProps) {
   const handleTabClick = (value: TabId) => {
     onTabClick?.(value)
   }
@@ -49,6 +50,7 @@ export function Tabbar({ activeTab = 'home', onTabClick }: TabbarProps) {
                     className="tabbar-add"
                     type="button"
                     aria-label="记一笔"
+                    disabled={addDisabled}
                     onClick={() => handleTabClick(tab.id)}
                   >
                     <Icon aria-hidden="true" size={30} strokeWidth={2.2} />

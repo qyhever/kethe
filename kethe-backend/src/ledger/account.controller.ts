@@ -15,7 +15,7 @@ import { PositiveBigIntIdPipe } from '../common/pipes/positive-bigint-id.pipe'
 import type { RequestWithContext } from '../common/types/request-with-context'
 import {
   CreateAccountDto,
-  TransactionQueryDto,
+  TransactionGetQueryDto,
   UpdateAccountDto,
   UpdateOrderDto,
 } from './dto/ledger.dto'
@@ -43,12 +43,16 @@ export class AccountController {
   transactions(
     @Req() request: RequestWithContext,
     @Param('id', PositiveBigIntIdPipe) id: string,
-    @Query() query: TransactionQueryDto,
+    @Query() query: TransactionGetQueryDto,
   ) {
-    return this.service.listTransactions(userId(request), {
-      ...query,
-      accountIds: [id],
-    })
+    return this.service.listTransactions(
+      userId(request),
+      {
+        ...query,
+        accountIds: [id],
+      },
+      query.ledgerId,
+    )
   }
 
   @Get(':id')

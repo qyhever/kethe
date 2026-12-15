@@ -8,7 +8,7 @@ import {
   Index,
 } from 'typeorm'
 
-@Index('uk_members_user_system', ['userId', 'systemKey'], { unique: true })
+@Index('uk_members_ledger_system', ['ledgerId', 'systemKey'], { unique: true })
 @Entity({ name: 'members', synchronize: false })
 export class Member {
   @PrimaryGeneratedColumn({ type: 'bigint', unsigned: true })
@@ -16,6 +16,9 @@ export class Member {
 
   @Column({ type: 'int' })
   userId!: number
+
+  @Column({ type: 'bigint', unsigned: true })
+  ledgerId!: string
 
   @Column({ type: 'varchar', length: 12 })
   name!: string

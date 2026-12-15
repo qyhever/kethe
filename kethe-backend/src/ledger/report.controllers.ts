@@ -17,8 +17,11 @@ export class DashboardController {
   constructor(private readonly reports: ReportService) {}
 
   @Get('overview')
-  overview(@Req() request: RequestWithContext) {
-    return this.reports.dashboard(request.user!.id)
+  overview(
+    @Req() request: RequestWithContext,
+    @Query('ledgerId') ledgerId?: string,
+  ) {
+    return this.reports.dashboard(request.user!.id, ledgerId)
   }
 }
 

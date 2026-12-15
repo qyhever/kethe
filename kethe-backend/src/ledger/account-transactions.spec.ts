@@ -7,6 +7,14 @@ import { AccountTransactionsQueryDto } from './dto/ledger.dto'
 import { ReportController } from './report.controllers'
 import { ReportService } from './report.service'
 
+jest.mock('./personal-ledger.service', () => ({
+  ...jest.requireActual<typeof import('./personal-ledger.service')>(
+    './personal-ledger.service',
+  ),
+  resolveLedger: jest.fn().mockResolvedValue({ id: '1', isArchived: false }),
+  resolveLedgerId: jest.fn().mockResolvedValue('1'),
+}))
+
 function setup(
   accounts: object[] = [],
   outgoing: object[] = [],
@@ -98,9 +106,13 @@ describe('账户交易笔数聚合', () => {
       }),
     )
     for (const qb of [out, into]) {
-      expect(qb.where).toHaveBeenCalledWith('t.userId = :userId', {
-        userId: 14,
-      })
+      expect(qb.where).toHaveBeenCalledWith(
+        't.userId = :userId AND t.ledgerId = :ledgerId',
+        {
+          userId: 14,
+          ledgerId: '1',
+        },
+      )
       expect(qb.andWhere).toHaveBeenCalledWith('t.deletedAt IS NULL')
     }
     expect(into.select).toHaveBeenCalledWith('t.targetAccountId', 'accountId')

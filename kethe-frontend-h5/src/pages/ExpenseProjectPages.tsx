@@ -1,8 +1,9 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import type { BusinessIconOption } from '../api/icons'
 import { Loading } from '../components/Loading'
 import { SettingsHeader } from '../components/SettingsHeader'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { Plus, Pencil, Archive, Trash2, ChevronRight } from 'lucide-react'
 import {
   createExpenseProject,
@@ -33,7 +34,8 @@ const dates = (item: ExpenseProject) =>
     ? (item.startDate ?? '未指定') + ' ～ ' + (item.endDate ?? '未指定')
     : '未设置日期'
 export function ExpenseProjectListPage() {
-  const navigate = useNavigate(),
+  const { ledger, signal } = useLedgerScope()
+  const navigate = useLedgerNavigate(),
     toast = useToast()
   const [status, setStatus] = useState('active'),
     [items, setItems] = useState<ExpenseProject[]>([]),
@@ -48,14 +50,14 @@ export function ExpenseProjectListPage() {
     setLoading(true)
     setError('')
     try {
-      const items = await fetchExpenseProjects(status)
+      const items = await fetchExpenseProjects(ledger.id, status, signal())
       if (generation === loadGeneration.current) setItems(items)
     } catch (reason) {
       if (generation === loadGeneration.current) setError(message(reason))
     } finally {
       if (generation === loadGeneration.current) setLoading(false)
     }
-  }, [status])
+  }, [ledger.id, signal, status])
   useEffect(() => {
     void load()
     return () => {
@@ -67,10 +69,10 @@ export function ExpenseProjectListPage() {
     setBusy(true)
     try {
       if (pending.hasTransactions)
-        await updateExpenseProject(pending.id, {
+        await updateExpenseProject(ledger.id, pending.id, {
           isArchived: !pending.isArchived,
         })
-      else await removeExpenseProject(pending.id)
+      else await removeExpenseProject(ledger.id, pending.id)
       setPending(null)
       await load()
     } catch (reason) {
@@ -82,12 +84,12 @@ export function ExpenseProjectListPage() {
   return (
     <main className="settings-layout account-page member-page project-page">
       <SettingsHeader
-        title="项目设置"
+        title={ledger.name + " · 项目设置"}
         onBack={() => navigate('/profile')}
-        action={
+        action={ledger.isArchived ? null :
           <button
             type="button"
-            aria-label="新增项目"
+            aria-label="新增项目" disabled={ledger.isArchived}
             onClick={() => navigate(root + '/new')}
           >
             <Plus />
@@ -121,7 +123,7 @@ export function ExpenseProjectListPage() {
               actionWidth={144}
               open={openId === item.id}
               onOpenChange={(open) => setOpenId(open ? item.id : null)}
-              actions={
+              actions={ledger.isArchived ? null :
                 <>
                   <button
                     type="button"
@@ -203,8 +205,9 @@ export function ExpenseProjectListPage() {
   )
 }
 export function ExpenseProjectEditPage() {
+  const { ledger, signal } = useLedgerScope()
   const { id } = useParams(),
-    navigate = useNavigate(),
+    navigate = useLedgerNavigate(),
     toast = useToast()
   const [name, setName] = useState(''),
     [iconKey, setIconKey] = useState(''),
@@ -225,7 +228,7 @@ export function ExpenseProjectEditPage() {
     setError('')
     Promise.all([
       fetchExpenseProjectOptions(),
-      id ? fetchExpenseProject(id) : Promise.resolve(null),
+      id ? fetchExpenseProject(ledger.id, id, signal()) : Promise.resolve(null),
     ])
       .then(([options, item]) => {
         if (!active) return
@@ -248,7 +251,7 @@ export function ExpenseProjectEditPage() {
     return () => {
       active = false
     }
-  }, [id, retry])
+  }, [ledger.id, signal, id, retry])
   const back = () => navigate(id ? root + '/' + id : root)
   const save = async () => {
     if (savingRef.current) return
@@ -267,8 +270,8 @@ export function ExpenseProjectEditPage() {
         remark: remark || null,
       }
       const item = id
-        ? await updateExpenseProject(id, payload)
-        : await createExpenseProject(payload)
+        ? await updateExpenseProject(ledger.id, id, payload)
+        : await createExpenseProject(ledger.id, payload)
       toast.success('保存成功')
       navigate(root + '/' + item.id, { replace: true })
     } catch (reason) {
@@ -339,7 +342,7 @@ export function ExpenseProjectEditPage() {
               onChange={(e) => setRemark(e.target.value)}
             />
           </label>
-          <button type="submit" className="member-save" disabled={saving}>
+          <button type="submit" className="member-save" disabled={saving || ledger.isArchived}>
             {saving ? '保存中…' : '保存'}
           </button>
         </form>
@@ -376,8 +379,9 @@ export function ExpenseProjectEditPage() {
   )
 }
 export function ExpenseProjectDetailPage() {
+  const { ledger, signal } = useLedgerScope()
   const { id = '' } = useParams(),
-    navigate = useNavigate(),
+    navigate = useLedgerNavigate(),
     toast = useToast()
   const [item, setItem] = useState<ExpenseProject | null>(null),
     [report, setReport] = useState<ProjectCategories | null>(null),
@@ -390,7 +394,7 @@ export function ExpenseProjectDetailPage() {
   useEffect(() => {
     let active = true
     setError('')
-    fetchExpenseProject(id)
+    fetchExpenseProject(ledger.id, id, signal())
       .then((value) => {
         if (active) setItem(value)
       })
@@ -400,12 +404,12 @@ export function ExpenseProjectDetailPage() {
     return () => {
       active = false
     }
-  }, [id, retry])
+  }, [ledger.id, signal, id, retry])
   useEffect(() => {
     let active = true
     setReport(null)
     setCategoryError('')
-    fetchProjectCategories(id, parent?.id)
+    fetchProjectCategories(ledger.id, id, parent?.id, signal())
       .then((value) => {
         if (active) setReport(value)
       })
@@ -415,12 +419,12 @@ export function ExpenseProjectDetailPage() {
     return () => {
       active = false
     }
-  }, [id, parent, retry])
+  }, [ledger.id, signal, id, parent, retry])
   const archive = async () => {
     if (!item || busy) return
     setBusy(true)
     try {
-      setItem(await updateExpenseProject(id, { isArchived: !item.isArchived }))
+      setItem(await updateExpenseProject(ledger.id, id, { isArchived: !item.isArchived }))
       setPending(false)
     } catch (reason) {
       toast.error(message(reason))

@@ -106,8 +106,11 @@
   gap: 12px;
 }
 .chart-title-row h1 {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
 }
+.chart-title-row button { flex: 0 0 auto; }
 .chart-title-row button,
 .account-statistics-entry {
   border-radius: var(--radius-sm);

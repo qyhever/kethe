@@ -15,6 +15,8 @@ import { ToastProvider } from './components/Toast'
 import { ToastDemoPage } from './pages/ToastDemoPage'
 import { FlowPage } from './pages/FlowPage'
 import { SearchPage } from './pages/SearchPage'
+import { LedgerRoutes } from './components/Auth/LedgerRoutes'
+import { LedgerFormPage, LedgerManagementPage } from './pages/LedgerManagementPage'
 import { TallyPage } from './pages/TallyPage'
 import { AccountTransactionsPage } from './pages/AccountTransactionsPage'
 import { ChartPage } from './pages/ChartPage'
@@ -100,12 +102,16 @@ function App() {
       <Routes>
         <Route path="/" element={<Navigate replace to="/home" />} />
         <Route element={<RequireAuth />}>
+          <Route element={<LedgerRoutes />}>
           <Route path="/home" element={<HomePage />} />
           <Route path="/flow" element={<FlowPage />} />
           <Route path="/chart/account-transactions" element={<AccountTransactionsPage />} />
           <Route path="/chart" element={<ChartPage />} />
           <Route path="/bill" element={<BillPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/profile/ledgers" element={<LedgerManagementPage />} />
+          <Route path="/profile/ledgers/new" element={<LedgerFormPage />} />
+          <Route path="/profile/ledgers/:id/edit" element={<LedgerFormPage />} />
           <Route path="/profile/user" element={<UserProfilePage />} />
           <Route path="/profile/user/nickname" element={<UserProfileTextPage field="nickname" />} />
           <Route path="/profile/user/username" element={<UserProfileTextPage field="username" />} />
@@ -138,6 +144,7 @@ function App() {
           <Route path="/search" element={<SearchPage />} />
           <Route path="/tally/*" element={<TallyPage />} />
           <Route path="/toast-demo" element={<ToastDemoPage />} />
+          </Route>
         </Route>
         <Route element={<RequireAnonymous />}>
           <Route path="/login" element={<LoginPage />} />

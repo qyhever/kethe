@@ -1,3 +1,7 @@
+import {
+  resolveLedgerId,
+  resolveWritableLedgerId,
+} from './personal-ledger.service'
 import { IconService } from '../icons/icon.service'
 import {
   BadRequestException,
@@ -21,10 +25,16 @@ export class ExpenseProjectService {
   options() {
     return this.icons.keys('expense-project')
   }
-  async list(userId: number, status = 'active') {
+  async list(userId: number, status = 'active', requestedLedgerId?: string) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      requestedLedgerId,
+    )
     const items = await this.dataSource.getRepository(ExpenseProject).find({
       where: {
         userId,
+        ledgerId,
         ...(status === 'all' ? {} : { isArchived: status === 'archived' }),
       },
       order: { createdAt: 'DESC', id: 'DESC' },
@@ -44,7 +54,10 @@ export class ExpenseProjectService {
         'count',
       )
       .addSelect('COUNT(*)', 'references')
-      .where('t.userId = :userId', { userId })
+      .where('t.userId = :userId AND t.ledgerId = :ledgerId', {
+        userId,
+        ledgerId,
+      })
       .andWhere('t.expenseProjectId IN (:...ids)', {
         ids: items.map((item) => item.id),
       })
@@ -67,8 +80,10 @@ export class ExpenseProjectService {
       }
     })
   }
-  async get(userId: number, id: string) {
-    const item = (await this.list(userId, 'all')).find((item) => item.id === id)
+  async get(userId: number, id: string, requestedLedgerId?: string) {
+    const item = (await this.list(userId, 'all', requestedLedgerId)).find(
+      (item) => item.id === id,
+    )
     if (!item) throw new NotFoundException('消费项目不存在')
     return item
   }
@@ -79,31 +94,54 @@ export class ExpenseProjectService {
     if (item.startDate && item.endDate && item.endDate < item.startDate)
       throw new BadRequestException('结束日期不得早于开始日期')
   }
-  async create(userId: number, dto: CreateExpenseProjectDto) {
+  async create(
+    userId: number,
+    dto: CreateExpenseProjectDto,
+    requestedLedgerId?: string,
+  ) {
     const iconKey =
       dto.iconKey ?? (await this.icons.defaultKey('expense-project'))
     await this.icons.validate('expense-project', iconKey)
     this.validateDates(dto)
-    const repo = this.dataSource.getRepository(ExpenseProject)
-    const item = await repo.save(
-      repo.create({
-        ...dto,
-        name: dto.name.trim(),
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const ledgerId = await resolveWritableLedgerId(
+        manager,
         userId,
-        iconKey,
-        startDate: dto.startDate ?? null,
-        endDate: dto.endDate ?? null,
-        remark: dto.remark ?? null,
-        isArchived: false,
-      }),
-    )
-    return this.get(userId, String(item.id))
+        requestedLedgerId,
+      )
+      const repo = manager.getRepository(ExpenseProject)
+      const item = await repo.save(
+        repo.create({
+          ...dto,
+          name: dto.name.trim(),
+          userId,
+          ledgerId,
+          iconKey,
+          startDate: dto.startDate ?? null,
+          endDate: dto.endDate ?? null,
+          remark: dto.remark ?? null,
+          isArchived: false,
+        }),
+      )
+      return item
+    })
+    return this.get(userId, String(saved.id), String(saved.ledgerId))
   }
-  async update(userId: number, id: string, dto: UpdateExpenseProjectDto) {
-    await this.dataSource.transaction(async (manager) => {
+  async update(
+    userId: number,
+    id: string,
+    dto: UpdateExpenseProjectDto,
+    requestedLedgerId?: string,
+  ) {
+    const ledgerId = await this.dataSource.transaction(async (manager) => {
+      const ledgerId = await resolveWritableLedgerId(
+        manager,
+        userId,
+        requestedLedgerId,
+      )
       const repo = manager.getRepository(ExpenseProject)
       const item = await repo.findOne({
-        where: { userId, id },
+        where: { userId, ledgerId, id },
         lock: { mode: 'pessimistic_write' },
       })
       if (!item) throw new NotFoundException('消费项目不存在')
@@ -122,20 +160,26 @@ export class ExpenseProjectService {
       )
       this.validateDates(item)
       await repo.save(item)
+      return ledgerId
     })
-    return this.get(userId, id)
+    return this.get(userId, id, ledgerId)
   }
-  async remove(userId: number, id: string) {
+  async remove(userId: number, id: string, requestedLedgerId?: string) {
     await this.dataSource.transaction(async (manager) => {
+      const ledgerId = await resolveWritableLedgerId(
+        manager,
+        userId,
+        requestedLedgerId,
+      )
       const repo = manager.getRepository(ExpenseProject)
       const item = await repo.findOne({
-        where: { userId, id },
+        where: { userId, ledgerId, id },
         lock: { mode: 'pessimistic_write' },
       })
       if (!item) throw new NotFoundException('消费项目不存在')
       if (
         await manager.getRepository(Transaction).exists({
-          where: { userId, expenseProjectId: id },
+          where: { userId, ledgerId, expenseProjectId: id },
           withDeleted: true,
         })
       )
@@ -144,8 +188,23 @@ export class ExpenseProjectService {
     })
     return null
   }
-  async categories(userId: number, id: string, parentCategoryId?: string) {
-    await this.get(userId, id)
+  async categories(
+    userId: number,
+    id: string,
+    parentCategoryId?: string,
+    requestedLedgerId?: string,
+  ) {
+    const ledgerId = await resolveLedgerId(
+      this.dataSource.manager,
+      userId,
+      requestedLedgerId,
+    )
+    if (
+      !(await this.dataSource
+        .getRepository(ExpenseProject)
+        .existsBy({ userId, ledgerId, id }))
+    )
+      throw new NotFoundException('消费项目不存在')
     const rows = await this.dataSource
       .getRepository(Transaction)
       .createQueryBuilder('t')
@@ -165,8 +224,8 @@ export class ExpenseProjectService {
       .addSelect('p.name', 'parentName')
       .addSelect('SUM(t.amount)', 'amount')
       .where(
-        't.userId = :userId AND t.expenseProjectId = :id AND t.transactionType = 1',
-        { userId, id },
+        't.userId = :userId AND t.ledgerId = :ledgerId AND t.expenseProjectId = :id AND t.transactionType = 1',
+        { userId, id, ledgerId },
       )
       .groupBy('c.id')
       .addGroupBy('c.name')

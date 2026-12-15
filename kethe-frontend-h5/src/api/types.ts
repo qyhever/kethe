@@ -246,6 +246,7 @@ export interface DashboardMonthSummary extends DashboardSummary {
 }
 
 export interface LedgerTransaction {
+  ledgerId: string
   merchantId: string | null
   merchantName: string | null
   merchantIconKey: string | null

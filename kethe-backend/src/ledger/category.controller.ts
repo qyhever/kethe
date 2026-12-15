@@ -34,12 +34,20 @@ export class CategoryController {
     @Req() request: RequestWithContext,
     @Query() query: CategoryListQueryDto,
   ) {
-    return this.service.listCategories(userId(request), query.categoryType)
+    return this.service.listCategories(
+      userId(request),
+      query.categoryType,
+      query.ledgerId,
+    )
   }
 
   @Post()
-  create(@Req() request: RequestWithContext, @Body() dto: CreateCategoryDto) {
-    return this.service.createCategory(userId(request), dto)
+  create(
+    @Req() request: RequestWithContext,
+    @Body() dto: CreateCategoryDto,
+    @Query('ledgerId') ledgerId?: string,
+  ) {
+    return this.service.createCategory(userId(request), dto, ledgerId)
   }
 
   @Patch(':id')
@@ -47,20 +55,26 @@ export class CategoryController {
     @Req() request: RequestWithContext,
     @Param('id', PositiveBigIntIdPipe) id: string,
     @Body() dto: UpdateCategoryDto,
+    @Query('ledgerId') ledgerId?: string,
   ) {
-    return this.service.updateCategory(userId(request), id, dto)
+    return this.service.updateCategory(userId(request), id, dto, ledgerId)
   }
 
   @Put('order')
-  order(@Req() request: RequestWithContext, @Body() dto: UpdateOrderDto) {
-    return this.service.orderCategories(userId(request), dto)
+  order(
+    @Req() request: RequestWithContext,
+    @Body() dto: UpdateOrderDto,
+    @Query('ledgerId') ledgerId?: string,
+  ) {
+    return this.service.orderCategories(userId(request), dto, ledgerId)
   }
 
   @Delete(':id')
   remove(
     @Req() request: RequestWithContext,
     @Param('id', PositiveBigIntIdPipe) id: string,
+    @Query('ledgerId') ledgerId?: string,
   ) {
-    return this.service.deleteCategory(userId(request), id)
+    return this.service.deleteCategory(userId(request), id, ledgerId)
   }
 }

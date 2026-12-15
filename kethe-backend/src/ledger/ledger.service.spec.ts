@@ -1,3 +1,4 @@
+import { Category } from '../user/entities/category.entity'
 import { createIconServiceMock } from '../icons/testing/icon-service.mock'
 import {
   BadRequestException,
@@ -16,6 +17,15 @@ import {
   AccountSubType,
   AccountType,
 } from '../user/enums/account-type.enum'
+
+jest.mock('./personal-ledger.service', () => ({
+  ...jest.requireActual<typeof import('./personal-ledger.service')>(
+    './personal-ledger.service',
+  ),
+  resolveLedger: jest.fn().mockResolvedValue({ id: '1', isArchived: false }),
+  resolveLedgerId: jest.fn().mockResolvedValue('1'),
+  resolveWritableLedgerId: jest.fn().mockResolvedValue('1'),
+}))
 
 describe('LedgerService 流水视图', () => {
   it('分类列表返回子分类自己的图标，缺失时不继承父图标', async () => {
@@ -113,7 +123,7 @@ describe('LedgerService 流水视图', () => {
       }),
     }
 
-    createService().transactionQuery(manager as never, 14, {} as never)
+    createService().transactionQuery(manager as never, 14, {}, '1')
 
     expect(queryBuilder.select).toHaveBeenCalledWith(
       expect.arrayContaining([
@@ -138,10 +148,15 @@ describe('LedgerService 流水视图', () => {
       }),
     }
 
-    createService().transactionQuery(manager as never, 14, {
-      categoryIds: [],
-      accountIds: [],
-    } as never)
+    createService().transactionQuery(
+      manager as never,
+      14,
+      {
+        categoryIds: [],
+        accountIds: [],
+      },
+      '1',
+    )
 
     expect(queryBuilder.andWhere).not.toHaveBeenCalled()
   })
@@ -225,9 +240,14 @@ describe('LedgerService 流水视图', () => {
       }),
     }
 
-    createService().transactionQuery(manager as never, 14, {
-      keyword,
-    } as never)
+    createService().transactionQuery(
+      manager as never,
+      14,
+      {
+        keyword,
+      },
+      '1',
+    )
 
     expect(queryBuilder.andWhere).toHaveBeenLastCalledWith(
       expect.stringContaining('t.amount = :keywordAmount'),
@@ -235,12 +255,14 @@ describe('LedgerService 流水视图', () => {
     )
   })
 
-  it('查询全部流水并应用筛选条件', async () => {
+  it('按页查询流水并应用筛选条件', async () => {
     const queryBuilder = {
       leftJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
+      offset: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
       getCount: jest.fn().mockResolvedValue(0),
       orderBy: jest.fn().mockReturnThis(),
       addOrderBy: jest.fn().mockReturnThis(),
@@ -311,8 +333,8 @@ describe('LedgerService 流水视图', () => {
         't.merchantId IN (:...merchantIds)',
         { merchantIds: query.merchantIds },
       )
-    expect(queryBuilder.offset).not.toHaveBeenCalled()
-    expect(queryBuilder.limit).not.toHaveBeenCalled()
+    expect(queryBuilder.offset).toHaveBeenCalledWith(40)
+    expect(queryBuilder.limit).toHaveBeenCalledWith(20)
     expect(queryBuilder.andWhere).toHaveBeenCalledWith(
       '(t.categoryId IN (:...categoryIds) OR c.parentId IN (:...categoryIds))',
       { categoryIds: query.categoryIds },
@@ -449,9 +471,16 @@ describe('LedgerService 分类设置', () => {
       existsBy: jest.fn().mockResolvedValue(true),
       find: jest.fn().mockResolvedValue([]),
     }
-    const transactions = { existsBy: jest.fn() }
+    const transactions = { exists: jest.fn() }
+    const manager = {
+      getRepository: (entity: unknown) =>
+        entity === Category ? categories : transactions,
+    }
+    const dataSource = {
+      transaction: (work: (value: typeof manager) => unknown) => work(manager),
+    }
     const service = new LedgerService(
-      {} as never,
+      dataSource as never,
       categories as never,
       {} as never,
       icons as never,
@@ -572,7 +601,7 @@ describe('LedgerService 分类设置', () => {
     const { service, categories, transactions } = setup()
     const category = { id: '1', userId: 14, isSystemDefault: false }
     categories.findOneBy.mockResolvedValue(category)
-    transactions.existsBy.mockResolvedValue(false)
+    transactions.exists.mockResolvedValue(false)
     categories.existsBy.mockResolvedValue(false)
 
     await expect(service.deleteCategory(14, '1')).resolves.toEqual({
@@ -590,7 +619,7 @@ describe('LedgerService 分类设置', () => {
       isEnabled: true,
     }
     categories.findOneBy.mockResolvedValue(category)
-    transactions.existsBy.mockResolvedValue(false)
+    transactions.exists.mockResolvedValue(false)
     categories.existsBy.mockResolvedValue(true)
 
     await expect(service.deleteCategory(14, '1')).resolves.toEqual({
@@ -600,7 +629,7 @@ describe('LedgerService 分类设置', () => {
       expect.objectContaining({ isEnabled: false }),
     )
     expect(categories.update).toHaveBeenCalledWith(
-      { parentId: '1', userId: 14 },
+      { parentId: '1', userId: 14, ledgerId: '1' },
       { isEnabled: false },
     )
   })
@@ -1081,7 +1110,7 @@ describe('LedgerService 删除流水', () => {
       await expect(service.deleteTransaction(14, '9')).resolves.toBeNull()
 
       expect(transactionRepository.findOne).toHaveBeenCalledWith({
-        where: { id: '9', userId: 14 },
+        where: { id: '9', userId: 14, ledgerId: '1' },
         lock: { mode: 'pessimistic_write' },
       })
       expect(accountRepository.find).toHaveBeenCalledWith(
@@ -1112,7 +1141,7 @@ describe('LedgerService 删除流水', () => {
     )
 
     expect(transactionRepository.findOne).toHaveBeenCalledWith({
-      where: { id: '9', userId: 14 },
+      where: { id: '9', userId: 14, ledgerId: '1' },
       lock: { mode: 'pessimistic_write' },
     })
     expect(accountRepository.find).not.toHaveBeenCalled()

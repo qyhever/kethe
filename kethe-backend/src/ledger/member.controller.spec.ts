@@ -50,17 +50,26 @@ describe('成员 HTTP 接口', () => {
       .send({ name: ' 自己 ', iconKey: 'heart' })
       .expect(200)
     await request(server).delete('/members/1').expect(200)
-    expect(service.list).toHaveBeenCalledWith(42)
-    expect(service.get).toHaveBeenCalledWith(42, '1')
-    expect(service.create).toHaveBeenCalledWith(42, {
-      name: '本人',
-      iconKey: 'user',
-    })
-    expect(service.update).toHaveBeenCalledWith(42, '1', {
-      name: '自己',
-      iconKey: 'heart',
-    })
-    expect(service.remove).toHaveBeenCalledWith(42, '1')
+    expect(service.list).toHaveBeenCalledWith(42, undefined)
+    expect(service.get).toHaveBeenCalledWith(42, '1', undefined)
+    expect(service.create).toHaveBeenCalledWith(
+      42,
+      {
+        name: '本人',
+        iconKey: 'user',
+      },
+      undefined,
+    )
+    expect(service.update).toHaveBeenCalledWith(
+      42,
+      '1',
+      {
+        name: '自己',
+        iconKey: 'heart',
+      },
+      undefined,
+    )
+    expect(service.remove).toHaveBeenCalledWith(42, '1', undefined)
   })
   it('拒绝无效 ID、空名称、过长名称、未知图标和 null 修改', async () => {
     await request(server).get('/members/0').expect(400)

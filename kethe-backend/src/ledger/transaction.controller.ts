@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Req,
+  Query,
 } from '@nestjs/common'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
 import { PositiveBigIntIdPipe } from '../common/pipes/positive-bigint-id.pipe'
@@ -25,24 +26,30 @@ export class TransactionController {
 
   @Post('query')
   @HttpCode(200)
-  list(@Req() request: RequestWithContext, @Body() query: TransactionQueryDto) {
-    return this.service.listTransactions(userId(request), query)
+  list(
+    @Req() request: RequestWithContext,
+    @Body() query: TransactionQueryDto,
+    @Query('ledgerId') ledgerId?: string,
+  ) {
+    return this.service.listTransactions(userId(request), query, ledgerId)
   }
 
   @Get(':id')
   detail(
     @Req() request: RequestWithContext,
     @Param('id', PositiveBigIntIdPipe) id: string,
+    @Query('ledgerId') ledgerId?: string,
   ) {
-    return this.service.getTransaction(userId(request), id)
+    return this.service.getTransaction(userId(request), id, ledgerId)
   }
 
   @Post()
   create(
     @Req() request: RequestWithContext,
     @Body() dto: CreateTransactionDto,
+    @Query('ledgerId') ledgerId?: string,
   ) {
-    return this.service.createTransaction(userId(request), dto)
+    return this.service.createTransaction(userId(request), dto, ledgerId)
   }
 
   @Patch(':id')
@@ -50,15 +57,17 @@ export class TransactionController {
     @Req() request: RequestWithContext,
     @Param('id', PositiveBigIntIdPipe) id: string,
     @Body() dto: CreateTransactionDto,
+    @Query('ledgerId') ledgerId?: string,
   ) {
-    return this.service.updateTransaction(userId(request), id, dto)
+    return this.service.updateTransaction(userId(request), id, dto, ledgerId)
   }
 
   @Delete(':id')
   remove(
     @Req() request: RequestWithContext,
     @Param('id', PositiveBigIntIdPipe) id: string,
+    @Query('ledgerId') ledgerId?: string,
   ) {
-    return this.service.deleteTransaction(userId(request), id)
+    return this.service.deleteTransaction(userId(request), id, ledgerId)
   }
 }

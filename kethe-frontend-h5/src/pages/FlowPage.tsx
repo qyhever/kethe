@@ -1,3 +1,4 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { fetchMerchants, type Merchant } from '../api/merchants'
 import { MerchantIcon } from '../components/Merchant/MerchantIcon'
 import { Loading } from '../components/Loading'
@@ -25,7 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import {
   deleteTransaction,
   fetchAccounts,
@@ -146,6 +147,7 @@ interface FlowYearGroup {
 }
 
 interface FlowPageCache {
+  scope: string
   locationKey: string
   returnTo:
     | '/home'
@@ -1311,10 +1313,13 @@ function FilterSheet({
   )
 }
 
-export function FlowPage() {
-  const navigate = useNavigate()
+export function FlowPage({ searchMode = false }: { searchMode?: boolean }) {
+  const { ledger, userId, signal } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const location = useLocation()
   const toast = useToast()
+  const cacheScope = userId + ':' + ledger.id + ':' + location.pathname
+  const cachedFlow = flowPageCache?.scope === cacheScope ? flowPageCache : null
   const navigationStateRef = useRef(
     location.state as {
       flowFilters?: FlowNavigationFilters
@@ -1333,9 +1338,9 @@ export function FlowPage() {
       navigationStateRef.current?.chartFilters,
   )
   const restoreCachedFlowRef = useRef(
-    !!flowPageCache &&
+    !!cachedFlow &&
       (navigationStateRef.current?.restoreFlow === true ||
-        flowPageCache.locationKey === location.key),
+        cachedFlow.locationKey === location.key),
   )
   const navigationFiltersRef = useRef(
     restoreCachedFlowRef.current
@@ -1344,11 +1349,7 @@ export function FlowPage() {
           stateNavigationFiltersRef.current),
   )
   const restoredCacheRef = useRef(
-    restoreCachedFlowRef.current
-      ? flowPageCache
-      : navigationFiltersRef.current
-        ? null
-        : flowPageCache,
+    restoreCachedFlowRef.current ? cachedFlow : null,
   )
   const restoredCache = restoredCacheRef.current
   const projectSourceId = new URLSearchParams(location.search).get(
@@ -1380,7 +1381,7 @@ export function FlowPage() {
   const initialFiltersRef = useRef(
     navigationFiltersRef.current
       ? filtersFromNavigation(navigationFiltersRef.current)
-      : (restoredCache?.filters ?? currentYearFilters()),
+      : (restoredCache?.filters ?? (searchMode ? EMPTY_FILTERS : currentYearFilters())),
   )
   const refreshAfterReturnRef = useRef(
     navigationStateRef.current?.refreshFlow === true,
@@ -1391,12 +1392,12 @@ export function FlowPage() {
   const [draft, setDraft] = useState<Filters>(() =>
     navigationFiltersRef.current
       ? initialFiltersRef.current
-      : (restoredCache?.draft ?? currentYearFilters()),
+      : (restoredCache?.draft ?? (searchMode ? EMPTY_FILTERS : currentYearFilters())),
   )
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [isFilterClosing, setIsFilterClosing] = useState(false)
   const [isSearching, setIsSearching] = useState(
-    restoredCache?.isSearching ?? false,
+    restoredCache?.isSearching ?? searchMode,
   )
   const [search, setSearch] = useState(restoredCache?.search ?? '')
   const [debouncedSearch, setDebouncedSearch] = useState(
@@ -1529,12 +1530,12 @@ export function FlowPage() {
     setOptionsLoading(true)
     setOptionsError(null)
     Promise.all([
-      fetchCategories(1),
-      fetchCategories(2),
+      fetchCategories(ledger.id, 1, signal()),
+      fetchCategories(ledger.id, 2, signal()),
       fetchAccounts(),
-      fetchMembers(),
-      fetchExpenseProjects('all'),
-      fetchMerchants(),
+      fetchMembers(ledger.id, signal()),
+      fetchExpenseProjects(ledger.id, 'all', signal()),
+      fetchMerchants(ledger.id, signal()),
     ])
       .then(
         ([
@@ -1566,7 +1567,7 @@ export function FlowPage() {
     return () => {
       active = false
     }
-  }, [optionsRetryKey, restoredCache])
+  }, [ledger.id, signal, optionsRetryKey, restoredCache])
 
   useEffect(
     () => () => {
@@ -1598,9 +1599,9 @@ export function FlowPage() {
       setInitialLoading(true)
     }
     setInitialError(null)
-    fetchTransactions(buildQuery(filters, debouncedSearch), controller.signal)
+    fetchTransactions(ledger.id, buildQuery(filters, debouncedSearch), controller.signal)
       .then((result) => {
-        if (generation === generationRef.current) {
+        if (!controller.signal.aborted && generation === generationRef.current) {
           setItems(result.list)
           setSummaries(result.summaries)
         }
@@ -1629,11 +1630,12 @@ export function FlowPage() {
         }
       })
     return () => controller.abort()
-  }, [filters, debouncedSearch, retryKey, restoredCache])
+  }, [ledger.id, filters, debouncedSearch, retryKey, restoredCache])
 
   const navigateToTally = (path: string) => {
     setOpenTransactionId(null)
     flowPageCache = {
+      scope: cacheScope,
       locationKey: location.key,
       returnTo: stableReturnToRef.current,
       returnSearch: returnSearchRef.current,
@@ -1660,7 +1662,7 @@ export function FlowPage() {
       scrollY: window.scrollY,
     }
     navigate(path, {
-      state: { returnTo: '/flow', returnSearch: location.search },
+      state: { returnTo: location.pathname, returnSearch: location.search },
     })
   }
 
@@ -1670,11 +1672,11 @@ export function FlowPage() {
   }
 
   const confirmDelete = async () => {
-    if (!pendingDelete || deleting) return
+    if (!pendingDelete || deleting || ledger.isArchived) return
     setDeleting(true)
     try {
       const deletedId = pendingDelete.id
-      await deleteTransaction(deletedId)
+      await deleteTransaction(ledger.id, deletedId)
       deletionRefreshScrollRef.current = window.scrollY
       flowPageCache = null
       setItems((current) => current.filter((item) => item.id !== deletedId))
@@ -1801,7 +1803,7 @@ export function FlowPage() {
               <Search aria-hidden="true" size={19} />
               <input
                 autoFocus
-                aria-label="搜索流水"
+                aria-label={ledger.name + ' · 搜索流水'}
                 placeholder="搜索备注、分类、账户"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -1818,7 +1820,7 @@ export function FlowPage() {
               </button>
             </div>
           ) : (
-            <h1>流水</h1>
+            <h1 title={ledger.name}>{ledger.name} · 流水</h1>
           )}
           <div className="flow-navbar__actions">
             {!isSearching && (
@@ -1845,12 +1847,14 @@ export function FlowPage() {
             <button
               type="button"
               aria-label="新增流水"
+              disabled={ledger.isArchived}
               onClick={() => navigateToTally('/tally')}
             >
               <CirclePlus aria-hidden="true" size={29} />
             </button>
           </div>
         </header>
+        {isSearching && <p className="flow-search-ledger">{ledger.name}{ledger.isArchived ? '（已归档）' : ''}</p>}
         <nav className="flow-type-tabs" aria-label="流水类型">
           {flowTypes.map((type) => (
             <button
@@ -2001,6 +2005,7 @@ export function FlowPage() {
                                           <SwipeCell
                                             key={transaction.id}
                                             actionWidth={144}
+                                            disabled={ledger.isArchived}
                                             open={
                                               openTransactionId ===
                                               transaction.id
@@ -2010,7 +2015,7 @@ export function FlowPage() {
                                                 open ? transaction.id : null,
                                               )
                                             }
-                                            actions={
+                                            actions={ledger.isArchived ? null : (
                                               <>
                                                 <button
                                                   type="button"
@@ -2039,7 +2044,7 @@ export function FlowPage() {
                                                   删除
                                                 </button>
                                               </>
-                                            }
+                                            )}
                                           >
                                             <TransactionRow
                                               transaction={transaction}

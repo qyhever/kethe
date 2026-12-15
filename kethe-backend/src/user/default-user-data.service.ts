@@ -1,3 +1,14 @@
+import {
+  DEFAULT_LEDGER_KEY,
+  DEFAULT_LEDGER_NAME,
+  PersonalLedger,
+} from '../ledger/entities/personal-ledger.entity'
+import {
+  LEDGER_TEMPLATES,
+  STANDARD_LEDGER_TEMPLATE,
+  type LedgerTemplate,
+  type LedgerTemplateId,
+} from '../ledger/ledger-templates'
 import { IconService, type IconScene } from '../icons/icon.service'
 import { Merchant } from '../ledger/entities/merchant.entity'
 import { Member } from './entities/member.entity'
@@ -7,8 +18,6 @@ import type { EntityManager, Repository } from 'typeorm'
 import {
   DEFAULT_MERCHANTS,
   DEFAULT_ACCOUNTS,
-  DEFAULT_EXPENSE_CATEGORIES,
-  DEFAULT_INCOME_CATEGORIES,
   EXPENSE_CATEGORY_TYPE,
   INCOME_CATEGORY_TYPE,
 } from './default-user-data.constants'
@@ -19,16 +28,44 @@ import { Category } from './entities/category.entity'
 export class DefaultUserDataService {
   constructor(private readonly icons: IconService) {}
   async initialize(userId: number, manager: EntityManager): Promise<void> {
-    const categoryRepository = manager.getRepository(Category)
-    const accountRepository = manager.getRepository(Account)
+    const ledgers = manager.getRepository(PersonalLedger)
+    const ledger =
+      (await ledgers.findOneBy({ userId, systemKey: DEFAULT_LEDGER_KEY })) ??
+      (await ledgers.save(
+        ledgers.create({
+          userId,
+          name: DEFAULT_LEDGER_NAME,
+          systemKey: DEFAULT_LEDGER_KEY,
+          templateId: STANDARD_LEDGER_TEMPLATE,
+          isArchived: false,
+        }),
+      ))
+    await this.initializeLedger(
+      userId,
+      String(ledger.id),
+      manager,
+      STANDARD_LEDGER_TEMPLATE,
+    )
+    await this.createAccounts(userId, manager.getRepository(Account), manager)
+  }
 
-    await this.createCategories(userId, categoryRepository)
-    await this.createAccounts(userId, accountRepository, manager)
+  async initializeLedger(
+    userId: number,
+    ledgerId: string,
+    manager: EntityManager,
+    templateId: LedgerTemplateId,
+  ) {
+    await this.createCategories(
+      userId,
+      ledgerId,
+      manager.getRepository(Category),
+      templateId,
+    )
     const members = manager.getRepository(Member)
     const existing = new Set(
-      (await members.find({ where: { userId }, withDeleted: true })).map(
-        (item) => item.systemKey,
-      ),
+      (
+        await members.find({ where: { userId, ledgerId }, withDeleted: true })
+      ).map((item) => item.systemKey),
     )
     const missing = await Promise.all(
       DEFAULT_MEMBERS.map((definition, index) => ({ definition, index }))
@@ -36,6 +73,7 @@ export class DefaultUserDataService {
         .map(async ({ definition, index }) =>
           members.create({
             userId,
+            ledgerId,
             ...definition,
             iconKey: await this.initialIcon(
               'member',
@@ -50,7 +88,7 @@ export class DefaultUserDataService {
     if (missing.length) await members.save(missing)
     const merchants = manager.getRepository(Merchant)
     const existingMerchants = new Set(
-      (await merchants.find({ where: { userId } })).map(
+      (await merchants.find({ where: { userId, ledgerId } })).map(
         (item) => item.systemKey,
       ),
     )
@@ -62,6 +100,7 @@ export class DefaultUserDataService {
         .map(async ({ definition, index }) =>
           merchants.create({
             userId,
+            ledgerId,
             ...definition,
             iconKey: await this.initialIcon(
               'merchant',
@@ -78,24 +117,29 @@ export class DefaultUserDataService {
 
   private async createCategories(
     userId: number,
+    ledgerId: string,
     repository: Repository<Category>,
+    templateId: LedgerTemplateId,
   ): Promise<void> {
-    for (const [
-      parentIndex,
-      definition,
-    ] of DEFAULT_EXPENSE_CATEGORIES.entries()) {
+    const { expenses, incomes }: LedgerTemplate = LEDGER_TEMPLATES[templateId]
+    for (const [parentIndex, definition] of expenses.entries()) {
       let parent = await repository.findOne({
-        where: { userId, systemKey: definition.systemKey },
+        where: { userId, ledgerId, systemKey: definition.systemKey },
         withDeleted: true,
       })
       if (!parent) {
         parent = await repository.save(
           repository.create({
             userId,
+            ledgerId,
             categoryType: EXPENSE_CATEGORY_TYPE,
             parentId: null,
             name: definition.name,
-            iconId: await this.findIconId(repository, definition.systemKey),
+            iconId: await this.findIconIdByKey(
+              repository,
+              definition.iconKey ??
+                definition.systemKey.replace(/^expense_/, '').split('_')[0],
+            ),
             systemKey: definition.systemKey,
             isSystemDefault: true,
             sortOrder: parentIndex + 1,
@@ -107,7 +151,7 @@ export class DefaultUserDataService {
       const existingKeys = new Set(
         (
           await repository.find({
-            where: { userId, parentId: parent.id },
+            where: { userId, ledgerId, parentId: parent.id },
             withDeleted: true,
           })
         ).map((category) => category.systemKey),
@@ -119,6 +163,7 @@ export class DefaultUserDataService {
           .map(async ({ child, childIndex }) =>
             repository.create({
               userId,
+              ledgerId,
               categoryType: EXPENSE_CATEGORY_TYPE,
               parentId: parent.id,
               name: child.name,
@@ -136,20 +181,22 @@ export class DefaultUserDataService {
     const incomeKeys = new Set(
       (
         await repository.find({
-          where: { userId, categoryType: INCOME_CATEGORY_TYPE },
+          where: { userId, ledgerId, categoryType: INCOME_CATEGORY_TYPE },
           withDeleted: true,
         })
       ).map((category) => category.systemKey),
     )
     const incomeCategories = await Promise.all(
-      DEFAULT_INCOME_CATEGORIES.map((definition, index) => ({
-        definition,
-        index,
-      }))
+      incomes
+        .map((definition, index) => ({
+          definition,
+          index,
+        }))
         .filter(({ definition }) => !incomeKeys.has(definition.systemKey))
         .map(async ({ definition, index }) =>
           repository.create({
             userId,
+            ledgerId,
             categoryType: INCOME_CATEGORY_TYPE,
             parentId: null,
             name: definition.name,
@@ -237,14 +284,6 @@ export class DefaultUserDataService {
       definition.accountSubType,
       manager,
     )
-  }
-
-  private async findIconId(
-    repository: Repository<Category>,
-    systemKey: string,
-  ): Promise<string | null> {
-    const iconKey = systemKey.replace(/^expense_/, '').split('_')[0]
-    return this.findIconIdByKey(repository, iconKey)
   }
 
   private async findIconIdByKey(

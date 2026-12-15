@@ -16,7 +16,7 @@
 
 .tally-header {
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   align-items: center;
   min-height: 56px;
 }
@@ -43,6 +43,7 @@
 
 .tally-header h1 {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 20px;
   font-weight: 650;
   letter-spacing: -0.35px;

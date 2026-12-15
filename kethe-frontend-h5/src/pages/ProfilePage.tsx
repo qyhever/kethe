@@ -1,3 +1,4 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { Store } from 'lucide-react'
 import {
   ChartNoAxesColumnIncreasing,
@@ -14,7 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+
 import fallbackAvatar from '../assets/avatar.svg'
 import { useToast } from '../components/Toast'
 import { Tabbar, type TabId } from '../components/Tarbar'
@@ -31,6 +32,7 @@ interface ProfileMenuItem {
 
 const menuGroups: ProfileMenuItem[][] = [
   [
+    { label: '账本管理', path: '/profile/ledgers', icon: WalletCards, tone: 'teal' },
     { label: '分类设置', path: '/profile/categories', icon: Folder, tone: 'blue' },
     { label: '账户设置', path: '/profile/accounts', icon: WalletCards, tone: 'green' },
     { label: '成员设置', path: '/profile/members', icon: UsersRound, tone: 'purple' },
@@ -49,7 +51,8 @@ const menuGroups: ProfileMenuItem[][] = [
 ]
 
 export function ProfilePage() {
-  const navigate = useNavigate()
+  const { ledger } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
   const toast = useToast()
@@ -126,7 +129,7 @@ export function ProfilePage() {
         </button>
         <p className="profile-version">{APP_VERSION}</p>
       </main>
-      <Tabbar activeTab="profile" onTabClick={handleTab} />
+      <Tabbar addDisabled={ledger.isArchived} activeTab="profile" onTabClick={handleTab} />
     </div>
   )
 }

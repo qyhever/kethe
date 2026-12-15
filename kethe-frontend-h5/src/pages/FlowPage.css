@@ -21,6 +21,10 @@
 }
 
 .flow-navbar h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin: 0 0 0 5px;
   font-family: var(--font-family-display);
   font-size: var(--font-size-large-title);
@@ -516,4 +520,12 @@
   .flow-day__header p { flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.2; }
   .flow-row { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; }
   .flow-row__icon { width: 40px; height: 40px; }
+}
+
+.flow-search-ledger {
+  margin: 0;
+  padding: .35rem 1rem;
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+  color: var(--color-text-secondary);
 }

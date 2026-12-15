@@ -6,6 +6,14 @@ import { Account } from '../user/entities/account.entity'
 import { Category } from '../user/entities/category.entity'
 import { CreateTransactionDto } from './dto/ledger.dto'
 
+jest.mock('./personal-ledger.service', () => ({
+  ...jest.requireActual<typeof import('./personal-ledger.service')>(
+    './personal-ledger.service',
+  ),
+  resolveLedger: jest.fn().mockResolvedValue({ id: '1', isArchived: false }),
+  resolveLedgerId: jest.fn().mockResolvedValue('1'),
+}))
+
 describe('商家关联流水保存与响应', () => {
   it('新增回显，更新省略保留，null清空，切换收入清空且余额正确', async () => {
     let saved: Transaction

@@ -1,3 +1,7 @@
+import { UserModule } from '../user/user.module'
+import { PersonalLedger } from './entities/personal-ledger.entity'
+import { PersonalLedgerController } from './personal-ledger.controller'
+import { PersonalLedgerService } from './personal-ledger.service'
 import { IconModule } from '../icons/icon.module'
 import { Merchant } from './entities/merchant.entity'
 import { MerchantController } from './merchant.controller'
@@ -30,6 +34,7 @@ import { TransactionController } from './transaction.controller'
 @Module({
   imports: [
     IconModule,
+    UserModule,
     TypeOrmModule.forFeature([
       Merchant,
       ExpenseProject,
@@ -37,6 +42,7 @@ import { TransactionController } from './transaction.controller'
       Category,
       CategoryIcon,
       Transaction,
+      PersonalLedger,
       Member,
     ]),
   ],
@@ -48,6 +54,7 @@ import { TransactionController } from './transaction.controller'
     MerchantController,
     ExpenseProjectController,
     TransactionController,
+    PersonalLedgerController,
     DashboardController,
     ReportController,
     BillController,
@@ -59,6 +66,7 @@ import { TransactionController } from './transaction.controller'
     LedgerService,
     ReportService,
     MemberService,
+    PersonalLedgerService,
   ],
   exports: [LedgerService, ReportService],
 })

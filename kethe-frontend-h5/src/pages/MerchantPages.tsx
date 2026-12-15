@@ -1,9 +1,10 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import type { BusinessIconOption } from '../api/icons'
 import { Loading } from '../components/Loading'
 import { SettingsHeader } from '../components/SettingsHeader'
 import { ChevronRight, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import {
   createMerchant,
   fetchMerchant,
@@ -21,7 +22,8 @@ import './MerchantPages.css'
 const message = (reason: unknown) =>
   reason instanceof Error ? reason.message : '加载失败，请重试'
 export function MerchantListPage() {
-  const navigate = useNavigate()
+  const { ledger, signal } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const [items, setItems] = useState<Merchant[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -30,7 +32,7 @@ export function MerchantListPage() {
     let active = true
     setLoading(true)
     setError('')
-    fetchMerchants()
+    fetchMerchants(ledger.id, signal())
       .then((items) => {
         if (active) setItems(items)
       })
@@ -43,16 +45,16 @@ export function MerchantListPage() {
     return () => {
       active = false
     }
-  }, [retry])
+  }, [ledger.id, signal, retry])
   return (
     <main className="settings-layout account-page member-page merchant-page">
       <SettingsHeader
-        title="商家设置"
+        title={ledger.name + " · 商家设置"}
         onBack={() => navigate('/profile')}
         action={
           <button
             type="button"
-            aria-label="新增商家"
+            aria-label="新增商家" disabled={ledger.isArchived}
             onClick={() => navigate('/profile/merchants/new')}
           >
             <Plus />
@@ -75,6 +77,7 @@ export function MerchantListPage() {
               type="button"
               className="member-row"
               key={item.id}
+              disabled={ledger.isArchived}
               onClick={() =>
                 navigate('/profile/merchants/' + item.id + '/edit')
               }
@@ -97,7 +100,8 @@ export function MerchantListPage() {
 
 export function MerchantEditPage() {
   const { id } = useParams()
-  const navigate = useNavigate()
+  const { ledger, signal } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const toast = useToast()
   const [name, setName] = useState('')
   const [iconKey, setIconKey] = useState('')
@@ -114,7 +118,7 @@ export function MerchantEditPage() {
     setError('')
     Promise.all([
       fetchMerchantOptions(),
-      id ? fetchMerchant(id) : Promise.resolve(null),
+      id ? fetchMerchant(ledger.id, id, signal()) : Promise.resolve(null),
     ])
       .then(([options, merchant]) => {
         if (!active) return
@@ -134,7 +138,7 @@ export function MerchantEditPage() {
     return () => {
       active = false
     }
-  }, [id, retry])
+  }, [ledger.id, signal, id, retry])
   const save = async () => {
     if (savingRef.current || loading || error) return
     const trimmed = name.trim()
@@ -144,8 +148,8 @@ export function MerchantEditPage() {
     setSaving(true)
     try {
       const payload = { name: trimmed, iconKey }
-      if (id) await updateMerchant(id, payload)
-      else await createMerchant(payload)
+      if (id) await updateMerchant(ledger.id, id, payload)
+      else await createMerchant(ledger.id, payload)
       toast.success('保存成功')
       navigate('/profile/merchants', { replace: true })
     } catch (reason) {
@@ -200,7 +204,7 @@ export function MerchantEditPage() {
             </span>
             <ChevronRight size={18} />
           </button>
-          <button className="member-save" type="submit" disabled={saving}>
+          <button className="member-save" type="submit" disabled={saving || ledger.isArchived}>
             {saving ? '保存中…' : '保存'}
           </button>
         </form>

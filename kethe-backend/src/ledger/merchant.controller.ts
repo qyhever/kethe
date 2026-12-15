@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
 import { PositiveBigIntIdPipe } from '../common/pipes/positive-bigint-id.pipe'
 import type { RequestWithContext } from '../common/types/request-with-context'
@@ -11,8 +20,8 @@ import { MerchantService } from './merchant.service'
 export class MerchantController {
   constructor(private readonly service: MerchantService) {}
   @Get()
-  list(@Req() req: RequestWithContext) {
-    return this.service.list(req.user!.id)
+  list(@Req() req: RequestWithContext, @Query('ledgerId') ledgerId?: string) {
+    return this.service.list(req.user!.id, ledgerId)
   }
   @Get('options')
   options() {
@@ -22,19 +31,25 @@ export class MerchantController {
   get(
     @Req() req: RequestWithContext,
     @Param('id', PositiveBigIntIdPipe) id: string,
+    @Query('ledgerId') ledgerId?: string,
   ) {
-    return this.service.get(req.user!.id, id)
+    return this.service.get(req.user!.id, id, ledgerId)
   }
   @Post()
-  create(@Req() req: RequestWithContext, @Body() dto: CreateMerchantDto) {
-    return this.service.create(req.user!.id, dto)
+  create(
+    @Req() req: RequestWithContext,
+    @Body() dto: CreateMerchantDto,
+    @Query('ledgerId') ledgerId?: string,
+  ) {
+    return this.service.create(req.user!.id, dto, ledgerId)
   }
   @Patch(':id')
   update(
     @Req() req: RequestWithContext,
     @Param('id', PositiveBigIntIdPipe) id: string,
     @Body() dto: UpdateMerchantDto,
+    @Query('ledgerId') ledgerId?: string,
   ) {
-    return this.service.update(req.user!.id, id, dto)
+    return this.service.update(req.user!.id, id, dto, ledgerId)
   }
 }

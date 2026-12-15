@@ -1,3 +1,4 @@
+import { LedgerQueryDto } from './personal-ledger.dto'
 import { Transform, Type } from 'class-transformer'
 import {
   IsArray,
@@ -94,6 +95,10 @@ export class CreateCategoryDto {
 }
 
 export class CategoryListQueryDto {
+  @IsOptional()
+  @IsString()
+  ledgerId?: string
+
   @IsOptional()
   @Transform(toNumber)
   @IsIn([1, 2])
@@ -347,14 +352,15 @@ export class TransactionQueryDto {
   @Transform(toNumber)
   @IsInt()
   @Min(1)
-  currentPage = 1
+  @Max(Math.floor(Number.MAX_SAFE_INTEGER / 100))
+  currentPage?: number
 
   @IsOptional()
   @Transform(toNumber)
   @IsInt()
   @Min(1)
   @Max(100)
-  pageSize = 20
+  pageSize?: number
 
   @IsOptional()
   @IsDateString({ strict: true })
@@ -398,17 +404,23 @@ export class TransactionQueryDto {
   keyword?: string
 }
 
-export class MonthQueryDto {
+export class TransactionGetQueryDto extends TransactionQueryDto {
+  @IsOptional()
+  @IsString()
+  ledgerId?: string
+}
+
+export class MonthQueryDto extends LedgerQueryDto {
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
   month!: string
 }
 
-export class YearQueryDto {
+export class YearQueryDto extends LedgerQueryDto {
   @Matches(/^\d{4}$/)
   year!: string
 }
 
-export class TrendQueryDto {
+export class TrendQueryDto extends LedgerQueryDto {
   @IsIn(['week', 'month', 'year', 'custom'])
   view!: 'week' | 'month' | 'year' | 'custom'
 
@@ -437,7 +449,7 @@ export class TrendQueryDto {
   accountId?: string
 }
 
-export class CategoryReportQueryDto {
+export class CategoryReportQueryDto extends LedgerQueryDto {
   @Type(() => Number)
   @IsIn([1, 2])
   transactionType!: 1 | 2
@@ -457,7 +469,7 @@ export class CategoryReportQueryDto {
   parentCategoryId?: string
 }
 
-export class AccountTransactionsQueryDto {
+export class AccountTransactionsQueryDto extends LedgerQueryDto {
   @IsIn(['month', 'year'])
   view!: 'month' | 'year'
 

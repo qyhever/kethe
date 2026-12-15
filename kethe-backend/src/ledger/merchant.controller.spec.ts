@@ -50,13 +50,13 @@ describe('商家控制器', () => {
     await request(app.getHttpServer() as Server)
       .get('/merchants/9007199254740993')
       .expect(200)
-    expect(service.get).toHaveBeenCalledWith(14, '9007199254740993')
+    expect(service.get).toHaveBeenCalledWith(14, '9007199254740993', undefined)
   })
   it('新增和编辑传入当前用户，名称去空白并拒绝非法值', async () => {
     await request(app.getHttpServer() as Server)
       .get('/merchants')
       .expect(200)
-    expect(service.list).toHaveBeenCalledWith(14)
+    expect(service.list).toHaveBeenCalledWith(14, undefined)
     await request(app.getHttpServer() as Server)
       .post('/merchants')
       .send({ name: ' 超市 ' })
@@ -64,6 +64,7 @@ describe('商家控制器', () => {
     expect(service.create).toHaveBeenCalledWith(
       14,
       expect.objectContaining({ name: '超市' }),
+      undefined,
     )
     await request(app.getHttpServer() as Server)
       .patch('/merchants/1')
@@ -73,6 +74,7 @@ describe('商家控制器', () => {
       14,
       '1',
       expect.objectContaining({ name: '便利店', iconKey: 'store' }),
+      undefined,
     )
     for (const input of [
       { name: ' ' },

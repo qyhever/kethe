@@ -15,6 +15,9 @@ export class Category {
   @Column({ type: 'int' })
   userId!: number
 
+  @Column({ type: 'bigint', unsigned: true })
+  ledgerId!: string
+
   @Column({ type: 'tinyint', unsigned: true })
   categoryType!: number
 

@@ -8,6 +8,15 @@ import { CreateTransactionDto, TransactionQueryDto } from './dto/ledger.dto'
 import { LedgerService } from './ledger.service'
 import { Member } from '../user/entities/member.entity'
 
+jest.mock('./personal-ledger.service', () => ({
+  ...jest.requireActual<typeof import('./personal-ledger.service')>(
+    './personal-ledger.service',
+  ),
+  resolveLedger: jest.fn().mockResolvedValue({ id: '1', isArchived: false }),
+  resolveLedgerId: jest.fn().mockResolvedValue('1'),
+  resolveWritableLedgerId: jest.fn().mockResolvedValue('1'),
+}))
+
 describe('成员校验', () => {
   it.each(['', '   ', '一'.repeat(13), null, 42])(
     '拒绝无效名称 %s',
@@ -126,10 +135,13 @@ describe('成员管理', () => {
       '0',
     ])
     expect(repository.find).toHaveBeenCalledWith({
-      where: { userId: 42 },
+      where: { userId: 42, ledgerId: '1' },
       order: { sortOrder: 'ASC', id: 'ASC' },
     })
-    expect(qb.where).toHaveBeenCalledWith('t.userId = :userId', { userId: 42 })
+    expect(qb.where).toHaveBeenCalledWith(
+      't.userId = :userId AND t.ledgerId = :ledgerId',
+      { userId: 42, ledgerId: '1' },
+    )
     expect(qb.andWhere).toHaveBeenCalledWith('t.transactionType = :type', {
       type: 1,
     })
@@ -151,7 +163,7 @@ describe('成员管理', () => {
     ).toMatchObject({ name: '自己', iconKey: 'heart' })
     await service.update(42, item.id, {})
     expect(repository.findOne).toHaveBeenCalledWith({
-      where: { userId: 42, id: item.id },
+      where: { userId: 42, ledgerId: '1', id: item.id },
       lock: { mode: 'pessimistic_write' },
     })
   })
@@ -172,6 +184,7 @@ describe('成员管理', () => {
     )
     expect(repository.findOneBy).toHaveBeenLastCalledWith({
       userId: 99,
+      ledgerId: '1',
       id: item.id,
     })
   })
@@ -198,6 +211,7 @@ describe('流水成员关联', () => {
     resolveMember: (
       manager: unknown,
       userId: number,
+      ledgerId: string,
       dto: Partial<CreateTransactionDto>,
       previous?: string | null,
     ) => Promise<string | null>
@@ -208,14 +222,22 @@ describe('流水成员关联', () => {
   const manager = { getRepository: () => ({ findOne }) }
   beforeEach(() => findOne.mockReset())
   it('创建默认无，编辑未传保留，显式 null 清空', async () => {
-    expect(await resolve(manager, 42, { transactionType: 1 })).toBeNull()
+    expect(await resolve(manager, 42, '1', { transactionType: 1 })).toBeNull()
     expect(
-      await resolve(manager, 42, { transactionType: 2, memberId: null }, '1'),
+      await resolve(
+        manager,
+        42,
+        '1',
+        { transactionType: 2, memberId: null },
+        '1',
+      ),
     ).toBeNull()
     findOne.mockResolvedValue({ id: '1', deletedAt: null })
-    expect(await resolve(manager, 42, { transactionType: 1 }, '1')).toBe('1')
+    expect(await resolve(manager, 42, '1', { transactionType: 1 }, '1')).toBe(
+      '1',
+    )
     expect(findOne).toHaveBeenCalledWith({
-      where: { id: '1', userId: 42 },
+      where: { id: '1', userId: 42, ledgerId: '1' },
       withDeleted: true,
       lock: { mode: 'pessimistic_write' },
     })
@@ -223,26 +245,34 @@ describe('流水成员关联', () => {
   it('允许保留已删除成员，禁止创建或更换到已删除成员', async () => {
     findOne.mockResolvedValue({ id: '1', deletedAt: new Date() })
     expect(
-      await resolve(manager, 42, { transactionType: 1, memberId: '1' }, '1'),
+      await resolve(
+        manager,
+        42,
+        '1',
+        { transactionType: 1, memberId: '1' },
+        '1',
+      ),
     ).toBe('1')
     await expect(
-      resolve(manager, 42, { transactionType: 1, memberId: '1' }),
+      resolve(manager, 42, '1', { transactionType: 1, memberId: '1' }),
     ).rejects.toBeInstanceOf(BadRequestException)
     await expect(
-      resolve(manager, 42, { transactionType: 1, memberId: '1' }, '2'),
+      resolve(manager, 42, '1', { transactionType: 1, memberId: '1' }, '2'),
     ).rejects.toBeInstanceOf(BadRequestException)
     findOne.mockResolvedValue(null)
     await expect(
-      resolve(manager, 99, { transactionType: 1, memberId: '1' }),
+      resolve(manager, 99, '1', { transactionType: 1, memberId: '1' }),
     ).rejects.toBeInstanceOf(BadRequestException)
   })
   it('转账始终清空成员，拒绝非空参数', async () => {
-    expect(await resolve(manager, 42, { transactionType: 3 }, '1')).toBeNull()
     expect(
-      await resolve(manager, 42, { transactionType: 3, memberId: null }),
+      await resolve(manager, 42, '1', { transactionType: 3 }, '1'),
+    ).toBeNull()
+    expect(
+      await resolve(manager, 42, '1', { transactionType: 3, memberId: null }),
     ).toBeNull()
     await expect(
-      resolve(manager, 42, { transactionType: 3, memberId: '1' }),
+      resolve(manager, 42, '1', { transactionType: 3, memberId: '1' }),
     ).rejects.toBeInstanceOf(BadRequestException)
     expect(findOne).not.toHaveBeenCalled()
   })

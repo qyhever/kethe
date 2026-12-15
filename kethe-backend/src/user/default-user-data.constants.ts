@@ -8,6 +8,7 @@ export const EXPENSE_CATEGORY_TYPE = 1
 export const INCOME_CATEGORY_TYPE = 2
 
 export interface DefaultExpenseCategory {
+  iconKey?: string
   name: string
   systemKey: string
   children: ReadonlyArray<{

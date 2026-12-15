@@ -1,3 +1,4 @@
+import { PersonalLedger } from '../ledger/entities/personal-ledger.entity'
 import { IconService } from '../icons/icon.service'
 import { DataSource } from 'typeorm'
 import { DefaultUserDataService } from '../user/default-user-data.service'
@@ -23,7 +24,7 @@ async function main() {
     database: required('DB_DATABASE'),
     timezone: 'Z',
     synchronize: false,
-    entities: [User, Category, Account, Member, Merchant],
+    entities: [User, Category, Account, Member, Merchant, PersonalLedger],
   }).initialize()
   try {
     const defaults = new DefaultUserDataService(new IconService(dataSource))

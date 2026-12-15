@@ -32,6 +32,9 @@ export class Transaction {
   @Column({ type: 'int' })
   userId!: number
 
+  @Column({ type: 'bigint', unsigned: true })
+  ledgerId!: string
+
   @Column({ type: 'tinyint', unsigned: true })
   transactionType!: TransactionType
 

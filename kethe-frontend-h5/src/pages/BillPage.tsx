@@ -1,6 +1,7 @@
+import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+
 import { fetchYearlyBill } from '../api/ledger'
 import type { BillMonthSummary, YearlyBill } from '../api/types'
 import { Loading } from '../components/Loading'
@@ -53,7 +54,8 @@ function amountClass(value: string) {
 }
 
 export function BillPage() {
-  const navigate = useNavigate()
+  const { ledger } = useLedgerScope()
+  const navigate = useLedgerNavigate()
   const thisYear = useMemo(currentShanghaiYear, [])
   const yearOptions = useMemo<PeriodOption[]>(
     () => Array.from({ length: 10 }, (_, index) => {
@@ -74,7 +76,7 @@ export function BillPage() {
     setLoading(true)
     setError(null)
     setData(null)
-    fetchYearlyBill(year, controller.signal)
+    fetchYearlyBill(ledger.id, year, controller.signal)
       .then(setData)
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) {
@@ -85,7 +87,7 @@ export function BillPage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [retryKey, year])
+  }, [ledger.id, retryKey, year])
 
   const monthMap = useMemo(
     () => new Map((data?.months ?? []).map((month) => [month.period, month])),
@@ -128,7 +130,7 @@ export function BillPage() {
             <span>{year}年</span>
             <ChevronDown aria-hidden="true" size={18} strokeWidth={2.3} />
           </button>
-          <h1>账单</h1>
+          <h1>{ledger.name} · 账单</h1>
           <span className="bill-header__balance" aria-hidden="true" />
         </header>
 
@@ -205,7 +207,7 @@ export function BillPage() {
           </div>
         )}
       </main>
-      <Tabbar activeTab="bill" onTabClick={handleTab} />
+      <Tabbar addDisabled={ledger.isArchived} activeTab="bill" onTabClick={handleTab} />
       <PeriodSheet
         open={yearSheetOpen}
         title="选择年份"

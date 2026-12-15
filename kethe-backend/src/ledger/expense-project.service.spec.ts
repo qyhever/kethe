@@ -7,6 +7,15 @@ import {
 import { DataSource } from 'typeorm'
 import { ExpenseProjectService } from './expense-project.service'
 import { ExpenseProject } from './entities/expense-project.entity'
+jest.mock('./personal-ledger.service', () => ({
+  ...jest.requireActual<typeof import('./personal-ledger.service')>(
+    './personal-ledger.service',
+  ),
+  resolveLedger: jest.fn().mockResolvedValue({ id: '1', isArchived: false }),
+  resolveLedgerId: jest.fn().mockResolvedValue('1'),
+  resolveWritableLedgerId: jest.fn().mockResolvedValue('1'),
+}))
+
 function setup() {
   const builder = {
     withDeleted: jest.fn().mockReturnThis(),
@@ -30,6 +39,7 @@ function setup() {
   }
   const projects = {
     find: jest.fn().mockResolvedValue([item]),
+    existsBy: jest.fn().mockResolvedValue(true),
     findOne: jest.fn().mockResolvedValue({ ...item }),
     save: jest
       .fn()
@@ -80,15 +90,23 @@ describe('消费项目管理和统计', () => {
       }),
     ])
     expect(projects.find).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: 14, isArchived: false } }),
+      expect.objectContaining({
+        where: { userId: 14, ledgerId: '1', isArchived: false },
+      }),
     )
     expect(builder.withDeleted).toHaveBeenCalled()
-    expect(builder.where).toHaveBeenCalledWith('t.userId = :userId', {
-      userId: 14,
-    })
+    expect(builder.where).toHaveBeenCalledWith(
+      't.userId = :userId AND t.ledgerId = :ledgerId',
+      {
+        userId: 14,
+        ledgerId: '1',
+      },
+    )
     await service.list(14, 'archived')
     expect(projects.find).toHaveBeenLastCalledWith(
-      expect.objectContaining({ where: { userId: 14, isArchived: true } }),
+      expect.objectContaining({
+        where: { userId: 14, ledgerId: '1', isArchived: true },
+      }),
     )
   })
   it('空项目返回零汇总，空列表不查询流水', async () => {
@@ -154,7 +172,7 @@ describe('消费项目管理和统计', () => {
       expect.objectContaining({ isArchived: false }),
     )
     expect(projects.findOne).toHaveBeenCalledWith({
-      where: { userId: 14, id: '1' },
+      where: { userId: 14, ledgerId: '1', id: '1' },
       lock: { mode: 'pessimistic_write' },
     })
   })
@@ -166,7 +184,7 @@ describe('消费项目管理和统计', () => {
     )
     expect(projects.softRemove).not.toHaveBeenCalled()
     expect(transactions.exists).toHaveBeenCalledWith({
-      where: { userId: 14, expenseProjectId: '1' },
+      where: { userId: 14, ledgerId: '1', expenseProjectId: '1' },
       withDeleted: true,
     })
     transactions.exists.mockResolvedValue(false)
@@ -238,8 +256,8 @@ describe('消费项目管理和统计', () => {
       expect.any(String),
     )
     expect(builder.where).toHaveBeenCalledWith(
-      't.userId = :userId AND t.expenseProjectId = :id AND t.transactionType = 1',
-      { userId: 14, id: '1' },
+      't.userId = :userId AND t.ledgerId = :ledgerId AND t.expenseProjectId = :id AND t.transactionType = 1',
+      { userId: 14, id: '1', ledgerId: '1' },
     )
   })
   it('统计支持超安全整数、零金额、空数据和流水删除后变化', async () => {

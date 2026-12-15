@@ -10,6 +10,9 @@ const { User } = require('../dist/user/entities/user.entity')
 const { Account } = require('../dist/user/entities/account.entity')
 const { Category } = require('../dist/user/entities/category.entity')
 const { CategoryIcon } = require('../dist/ledger/entities/category-icon.entity')
+const { PersonalLedger } = require('../dist/ledger/entities/personal-ledger.entity')
+const { Merchant } = require('../dist/ledger/entities/merchant.entity')
+const { IconService } = require('../dist/icons/icon.service')
 const { Transaction } = require('../dist/ledger/entities/transaction.entity')
 const { DefaultUserDataService } = require('../dist/user/default-user-data.service')
 const { LedgerService } = require('../dist/ledger/ledger.service')
@@ -18,11 +21,12 @@ const { MemberService } = require('../dist/ledger/member.service')
 async function check(dataSource) {
   const user = await dataSource.getRepository(User).save({ username: 'member-check', nickname: '验证', password: 'unused', email: 'member-check@example.invalid' })
   const other = await dataSource.getRepository(User).save({ username: 'member-other', nickname: '其他', password: 'unused', email: 'member-other@example.invalid' })
-  const defaults = new DefaultUserDataService()
+  const icons = new IconService(dataSource)
+  const defaults = new DefaultUserDataService(icons)
   await dataSource.transaction(manager => defaults.initialize(user.id, manager))
   await dataSource.transaction(manager => defaults.initialize(other.id, manager))
-  const members = new MemberService(dataSource)
-  const ledger = new LedgerService(dataSource, dataSource.getRepository(Category), dataSource.getRepository(Account), dataSource.getRepository(CategoryIcon), dataSource.getRepository(Transaction))
+  const members = new MemberService(dataSource, icons)
+  const ledger = new LedgerService(dataSource, dataSource.getRepository(Category), dataSource.getRepository(Account), dataSource.getRepository(CategoryIcon), dataSource.getRepository(Transaction), icons)
   const initial = await members.list(user.id)
   assert.deepEqual(initial.map(item => item.name), ['本人', '老婆', '老公', '子女', '父母', '家庭共用'])
   assert(initial.every(item => item.expenseAmount === '0'))
@@ -88,6 +92,13 @@ async function check(dataSource) {
   await assert.rejects(ledger.updateTransaction(user.id, historical.id, { ...payload, memberId: first }))
 }
 
+async function loadSchema(connection, sql) {
+  const [before, routine, after] = sql.split(/^DELIMITER .+$/m)
+  await connection.query(before)
+  await connection.query(routine.trim().replace(/\$\$$/, ''))
+  await connection.query(after)
+}
+
 async function main() {
   process.loadEnvFile('.env')
   const connection = { host: process.env.DB_HOST, port: Number(process.env.DB_PORT), username: process.env.DB_USERNAME, password: process.env.DB_PASSWORD }
@@ -104,22 +115,27 @@ async function main() {
       let source
       try {
         await admin.query('USE `' + database + '`')
-        if (mode === 'fresh') await admin.query(init)
+        if (mode === 'fresh') await loadSchema(admin, init)
         else {
-          const legacy = init.replace(memberTable, '').replace('    memberId BIGINT UNSIGNED NULL,\n', '').replace(/    KEY idx_transactions_user_member_time[^\n]+\n/, '').replace(/    CONSTRAINT fk_transactions_member[^\n]+\n/, '')
+          const legacy = init.replace(memberTable, '').replace('    memberId BIGINT UNSIGNED NULL,\n', '').replace(/    KEY idx_transactions_user_member_time[^\n]+\n/, '').replace(/    CONSTRAINT fk_transactions_member_ledger[^\n]+\n/, '')
           assert(!legacy.includes('memberId'))
-          await admin.query(legacy)
+          await loadSchema(admin, legacy)
           // 存量流水升级后必须保持空关联。
           await admin.query("INSERT INTO users (username,nickname,password,email) VALUES ('legacy','legacy','unused','legacy@example.invalid')")
           const [[user]] = await admin.query("SELECT id FROM users WHERE username='legacy'")
-          await admin.query('INSERT INTO categories (userId,categoryType,name) VALUES (?,1,?)', [user.id, '旧分类'])
           await admin.query('INSERT INTO accounts (userId,name,accountType,accountNature) VALUES (?,?,1,1)', [user.id, '旧账户'])
-          await admin.query('INSERT INTO transactions (userId,transactionType,amount,categoryId,accountId,transactionTime) SELECT ?,1,100,c.id,a.id,NOW(3) FROM categories c JOIN accounts a ON a.userId=c.userId WHERE c.userId=? LIMIT 1', [user.id, user.id])
+          await admin.query("INSERT INTO ledgers (userId, name, systemKey) VALUES (?, '默认账本', 'default')", [user.id])
+          await admin.query('INSERT INTO categories (userId,ledgerId,categoryType,name) SELECT userId,id,1,? FROM ledgers WHERE userId=?', ['旧分类', user.id])
+          await admin.query('INSERT INTO transactions (userId,ledgerId,transactionType,amount,categoryId,accountId,transactionTime) SELECT c.userId,l.id,1,100,c.id,a.id,NOW(3) FROM categories c JOIN accounts a ON a.userId=c.userId JOIN ledgers l ON l.userId=c.userId WHERE c.userId=? LIMIT 1', [user.id])
           await admin.query(migration)
           const [[row]] = await admin.query('SELECT memberId FROM transactions LIMIT 1')
           assert.equal(row.memberId, null)
+          await admin.query('ALTER TABLE transactions DROP FOREIGN KEY fk_transactions_member')
+          await admin.query('DROP TABLE members')
+          await admin.query(init.match(memberTable)[0])
+          await admin.query('ALTER TABLE transactions ADD CONSTRAINT fk_transactions_member_ledger FOREIGN KEY (userId, ledgerId, memberId) REFERENCES members(userId, ledgerId, id)')
         }
-        source = await new DataSource({ ...connection, type: 'mysql', database, timezone: 'Z', synchronize: false, entities: [User, Member, Account, Category, CategoryIcon, Transaction] }).initialize()
+        source = await new DataSource({ ...connection, type: 'mysql', database, timezone: 'Z', synchronize: false, entities: [User, Member, Account, Category, CategoryIcon, Transaction, Merchant, PersonalLedger] }).initialize()
         await check(source)
         console.log(mode + ': schema, defaults, transaction associations, totals, isolation and soft deletion passed')
       } finally {

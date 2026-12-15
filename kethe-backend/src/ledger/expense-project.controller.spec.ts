@@ -42,9 +42,9 @@ describe('消费项目控制器', () => {
   })
   it('列表状态与用户从请求上下文传入', async () => {
     await request(app.getHttpServer() as Server)
-      .get('/expense-projects?status=all')
+      .get('/expense-projects?status=all&ledgerId=8')
       .expect(200)
-    expect(service.list).toHaveBeenCalledWith(14, 'all')
+    expect(service.list).toHaveBeenCalledWith(14, 'all', '8')
     await request(app.getHttpServer() as Server)
       .get('/expense-projects?status=bad')
       .expect(400)
@@ -61,7 +61,7 @@ describe('消费项目控制器', () => {
     await request(app.getHttpServer() as Server)
       .get('/expense-projects/9007199254740993')
       .expect(200)
-    expect(service.get).toHaveBeenCalledWith(14, '9007199254740993')
+    expect(service.get).toHaveBeenCalledWith(14, '9007199254740993', undefined)
   })
   it('创建、清空日期、归档、删除与分类下钻', async () => {
     await request(app.getHttpServer() as Server)
@@ -71,6 +71,7 @@ describe('消费项目控制器', () => {
     expect(service.create).toHaveBeenCalledWith(
       14,
       expect.objectContaining({ name: '旅行' }),
+      undefined,
     )
     await request(app.getHttpServer() as Server)
       .patch('/expense-projects/1')
@@ -84,15 +85,16 @@ describe('消费项目控制器', () => {
         endDate: null,
         isArchived: true,
       }),
+      undefined,
     )
     await request(app.getHttpServer() as Server)
       .delete('/expense-projects/1')
       .expect(200)
-    expect(service.remove).toHaveBeenCalledWith(14, '1')
+    expect(service.remove).toHaveBeenCalledWith(14, '1', undefined)
     await request(app.getHttpServer() as Server)
       .get('/expense-projects/1/categories?parentCategoryId=2')
       .expect(200)
-    expect(service.categories).toHaveBeenCalledWith(14, '1', '2')
+    expect(service.categories).toHaveBeenCalledWith(14, '1', '2', undefined)
   })
   it('拒绝空名称和非法下钻ID', async () => {
     await request(app.getHttpServer() as Server)
