@@ -1,3 +1,4 @@
+import { ListHeading } from '../components/SettingsList'
 import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { useIconStore } from '../stores/icons'
 import { Loading } from '../components/Loading'
@@ -71,6 +72,7 @@ export function CategorySettingsPage() {
   const [type, setType] = useState<1 | 2>(1)
   const [categories, setCategories] = useState<LedgerCategory[]>([])
   const [icons, setIcons] = useState<CategoryIconResource[]>([])
+  const [managing, setManaging] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [mode, setMode] = useState<PageMode>('list')
   const [form, setForm] = useState<FormState | null>(null)
@@ -288,7 +290,7 @@ export function CategorySettingsPage() {
 
   const iconFor = (item: LedgerCategory) => (
     <span className={`category-settings__icon category-icon-badge${item.parentId ? ' category-icon-badge--child' : ''}`} style={{ '--icon-color': item.iconColor ?? '#64748B' } as React.CSSProperties}>
-      <CategoryIcon name={item.iconKey ?? ''} svgContent={item.svgContent} color="currentColor" size={26} />
+      <CategoryIcon name={item.iconKey ?? ''} svgContent={item.svgContent} color="currentColor" size={item.parentId ? 17 : 22} />
     </span>
   )
 
@@ -305,10 +307,11 @@ export function CategorySettingsPage() {
         {iconFor(item)}
         <span className="category-settings__row-copy">
           <strong>{item.name}</strong>
-          {!child && <small>{item.children.length} 个子分类</small>}
+          {!child && <small>{item.children.filter(child => child.isEnabled).length} 个子分类</small>}
         </span>
+        {!managing && !ledger.isArchived && (child || !item.children.some(child => child.isEnabled)) && <ChevronRight aria-hidden="true" size={18} />}
       </button>
-      <button
+      {managing && <button
         className="category-settings__drag"
         disabled={ledger.isArchived}
         type="button"
@@ -335,8 +338,8 @@ export function CategorySettingsPage() {
         }}
       >
         <TextAlignJustify size={23} />
-      </button>
-      {!child && item.children.length > 0 && (
+      </button>}
+      {!child && item.children.some(child => child.isEnabled) && (
         <button
           className="category-settings__expand"
           type="button"
@@ -352,9 +355,9 @@ export function CategorySettingsPage() {
           {expanded.has(item.id) ? <ChevronDown size={22} /> : <ChevronRight size={22} />}
         </button>
       )}
-      <button className="category-settings__remove" disabled={ledger.isArchived} type="button" aria-label={`移除${item.name}`} onClick={() => setPendingDelete(item)}>
+      {managing && <button className="category-settings__remove" disabled={ledger.isArchived} type="button" aria-label={`移除${item.name}`} onClick={() => setPendingDelete(item)}>
         <Minus size={19} strokeWidth={3} />
-      </button>
+      </button>}
     </div>
   )
 
@@ -451,14 +454,16 @@ export function CategorySettingsPage() {
   }
 
   return (
-    <main className="category-settings">
-      <SettingsHeader title={ledger.name + " · 分类设置"} backLabel="返回我的" onBack={() => navigate('/profile')} action={<button type="button" aria-label="新增分类" disabled={ledger.isArchived} onClick={openNew}><Plus /></button>} />
+    <main className="settings-list category-list">
+      <SettingsHeader title="分类设置" subtitle={ledger.name} backLabel="返回我的" onBack={() => navigate('/profile')} action={<button type="button" aria-label="新增分类" disabled={ledger.isArchived} onClick={openNew}><Plus /></button>} />
       <TypeTabs value={type} onChange={setType} />
-      <p className="category-settings__intro">管理{type === 1 ? '支出' : '收入'}分类，支持新增、编辑、删除和排序</p>
-      <section className="category-settings__list" aria-live="polite" ref={listRef}>
+      {!loading && !error && <ListHeading title={type === 1 ? '支出分类' : '收入分类'} count={categories.length}>
+        {!ledger.isArchived && categories.length > 0 && <button type="button" aria-pressed={managing} onClick={() => setManaging(!managing)}>{managing ? '完成' : '管理'}</button>}
+      </ListHeading>}
+      <section className="list-card category-settings__list" aria-live="polite" ref={listRef}>
         {loading ? <Loading text="正在加载分类…" />
           : error ? <div className="category-settings__status"><p>{error}</p><button type="button" onClick={() => void load(type)}><RotateCcw size={17} />重新加载</button></div>
-            : categories.length === 0 ? <div className="category-settings__status"><p>还没有{type === 1 ? '支出' : '收入'}分类</p><span>点击下方按钮创建第一个分类</span></div>
+            : categories.length === 0 ? <div className="category-settings__status"><p>还没有{type === 1 ? '支出' : '收入'}分类</p>{!ledger.isArchived && <span>点击右上角加号创建第一个分类</span>}</div>
               : categories.map((item) => (
                 <div
                   className={`category-settings__group${draggingId === item.id ? ' is-dragging' : ''}`}
@@ -471,7 +476,6 @@ export function CategorySettingsPage() {
                 </div>
               ))}
       </section>
-      {/* <div className="category-settings__footer"><button type="button" disabled={loading || Boolean(error)} onClick={openNew}><Plus size={24} />新增分类</button></div> */}
       <Dialog
         open={Boolean(pendingDelete)}
         title="移除分类"
@@ -487,7 +491,7 @@ export function CategorySettingsPage() {
 }
 
 function TypeTabs({ value, onChange }: { value: 1 | 2; onChange: (value: 1 | 2) => void }) {
-  return <div className="category-settings__type-tabs" role="tablist" aria-label="分类类型">
+  return <div className="list-tabs" role="tablist" aria-label="分类类型">
     <button role="tab" aria-selected={value === 1} className={value === 1 ? 'is-active' : ''} type="button" onClick={() => onChange(1)}>支出</button>
     <button role="tab" aria-selected={value === 2} className={value === 2 ? 'is-active' : ''} type="button" onClick={() => onChange(2)}>收入</button>
   </div>

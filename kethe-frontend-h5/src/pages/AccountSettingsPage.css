@@ -3,30 +3,38 @@
 .account-header > button, .account-header__action > button { display: grid; width: 44px; height: 44px; padding: 0; place-items: center; background: transparent; color: inherit; }
 .account-header h1 { margin: 0; text-align: center; font-family: var(--font-family-display); font-size: 18px; }
 .account-header__action { display: grid; min-width: 44px; place-items: center; }
-.account-summary, .account-detail__balance { margin-top: 18px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--color-brand) 12%, var(--color-border-subtle)); border-radius: 17px; background: linear-gradient(145deg, color-mix(in srgb, var(--color-brand) 7%, var(--color-surface-raised)), color-mix(in srgb, #25c7a4 11%, var(--color-surface-raised))); box-shadow: var(--shadow-sm); }
-.account-summary > span, .account-detail__balance > span { display: flex; padding: 18px 18px 5px; align-items: center; gap: 5px; color: var(--color-text-tertiary); font-size: 12px; }
-.account-summary > strong, .account-detail__balance > strong { display: block; padding: 0 18px 18px; font-size: 24px; font-variant-numeric: tabular-nums; }
-.account-summary > div, .account-detail__balance > div { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid color-mix(in srgb, var(--color-brand) 9%, var(--color-separator)); background: color-mix(in srgb, var(--color-surface-raised) 65%, transparent); }
-.account-summary > div > span, .account-detail__balance > div > span { display: grid; padding: 13px 18px; gap: 4px; color: var(--color-text-tertiary); font-size: 12px; }
-.account-summary > div > span + span, .account-detail__balance > div > span + span { border-left: 1px solid var(--color-separator); }
-.account-summary div strong, .account-detail__balance div strong { color: var(--color-text-primary); font-size: 14px; font-variant-numeric: tabular-nums; }
+.account-detail__balance { margin-top: 18px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--color-brand) 12%, var(--color-border-subtle)); border-radius: 17px; background: linear-gradient(145deg, color-mix(in srgb, var(--color-brand) 7%, var(--color-surface-raised)), color-mix(in srgb, #25c7a4 11%, var(--color-surface-raised))); box-shadow: var(--shadow-sm); }
+.account-detail__balance > span { display: flex; padding: 18px 18px 5px; align-items: center; gap: 5px; color: var(--color-text-tertiary); font-size: 12px; }
+.account-detail__balance > strong { display: block; padding: 0 18px 18px; font-size: 24px; font-variant-numeric: tabular-nums; }
+.account-detail__balance > div { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid color-mix(in srgb, var(--color-brand) 9%, var(--color-separator)); background: color-mix(in srgb, var(--color-surface-raised) 65%, transparent); }
+.account-detail__balance > div > span { display: grid; padding: 13px 18px; gap: 4px; color: var(--color-text-tertiary); font-size: 12px; }
+.account-detail__balance > div > span + span { border-left: 1px solid var(--color-separator); }
+.account-detail__balance div strong { color: var(--color-text-primary); font-size: 14px; font-variant-numeric: tabular-nums; }
 .account-page__content { margin-top: 18px; }
-.account-group { margin-top: 21px; }
-.account-group h2, .account-detail__info h2, .account-detail__status h2 { margin: 0 0 10px; font-size: 15px; }
-.account-group h2 small { color: var(--color-text-tertiary); font-weight: 400; }
-.account-group__card { overflow: hidden; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-surface-raised); box-shadow: var(--shadow-sm); }
-.account-row { display: grid; width: 100%; min-height: 66px; padding: 9px 11px; grid-template-columns: 43px minmax(0, 1fr) auto; align-items: center; gap: 10px; background: transparent; color: inherit; text-align: left; }
-.account-row + .account-row { border-top: 1px solid var(--color-separator); }
+.account-detail__info h2, .account-detail__status h2 { margin: 0 0 10px; font-size: 15px; }
+.account-summary {
+  padding: 12px 20px 19px;
+  border: 1px solid #d3e6ff;
+  border-radius: 20px;
+  background: linear-gradient(120deg, #edf6ff, #e2efff 70%, #f2f8ff);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.account-summary button { display: flex; gap: 6px; align-items: center; min-height: 40px; background: transparent; color: #46607d; font-size: 14px; }
+.account-summary > strong { display: block; margin-bottom: 16px; font-size: 30px; }
+.account-summary > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); color: #52657d; font-size: 12px; }
+.account-summary span + span { border-left: 1px solid #cadff6; padding-left: 16px; }
+.account-summary span strong { display: block; color: var(--color-text-primary); font-size: 16px; }
+.account-list-page .account-statistics-entry { margin: 16px 0; width: 100%; border-radius: 16px; }
+.account-list-page .account-icon { --icon-color: var(--account-icon-color, var(--palette-green-500)); }
+.account-list-page .account-icon--liability { --icon-color: var(--account-icon-color, var(--palette-red-500)); }
 .account-icon { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: 50%; color: #fff; }
 .account-icon--asset { background: linear-gradient(145deg, #37c879, #199d5c); box-shadow: 0 5px 12px rgb(28 165 99 / 20%); }
 .account-icon--liability { background: linear-gradient(145deg, #ff4e5e, #e7263d); box-shadow: 0 5px 12px rgb(231 38 61 / 20%); }
 .account-icon--branded { background: color-mix(in srgb, var(--account-icon-color) 12%, white); color: var(--account-icon-color); box-shadow: 0 5px 12px color-mix(in srgb, var(--account-icon-color) 18%, transparent); }
-.account-row__main, .account-row__amount { display: grid; min-width: 0; gap: 3px; }
-.account-row__main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.account-row small { color: var(--color-text-tertiary); font-size: 11px; }
+.account-row__main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .account-row__amount { text-align: right; }
-.account-row__amount strong { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.account-row__amount small { padding: 2px 6px; border-radius: 4px; background: var(--color-brand-soft); color: var(--color-brand); }
+.account-row .account-row__amount strong { font-size: inherit; }
 .account-bottom { position: fixed; z-index: var(--z-sticky); right: max(16px, var(--safe-right)); bottom: 0; left: max(16px, var(--safe-left)); max-width: 718px; margin: auto; padding: 15px 0 calc(15px + var(--safe-bottom)); background: linear-gradient(to bottom, transparent, var(--color-background) 24%); }
 .account-bottom button { display: flex; width: 100%; min-height: 50px; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; background: linear-gradient(135deg, var(--color-brand), color-mix(in srgb, var(--color-brand) 75%, #096cff)); box-shadow: var(--shadow-brand); color: var(--color-on-brand); font-size: 16px; }
 .account-bottom button:disabled { opacity: .52; }
@@ -114,5 +122,5 @@
 @keyframes account-fade { from { opacity: 0; } }
 @keyframes account-sheet-in { from { transform: translateY(100%); } }
 @media (min-width: 600px) { .account-page { max-width: 750px; margin-inline: auto; padding-inline: 30px; } .account-bottom { right: 30px; left: 30px; } }
-@media (max-width: 380px) { .account-row { grid-template-columns: 42px minmax(0, 1fr); } .account-row__amount { grid-column: 2; text-align: left; } .icon-sheet__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .icon-sheet__tile { width: 48px; height: 48px; } }
+@media (max-width: 380px) { .icon-sheet__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .icon-sheet__tile { width: 48px; height: 48px; } }
 @media (prefers-reduced-motion: reduce) { .is-spinning { animation-duration: 1.5s; } .icon-sheet, .icon-sheet > section { animation-duration: .01ms; } }

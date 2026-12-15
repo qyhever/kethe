@@ -1,6 +1,6 @@
 import { BusinessIcon } from '../BusinessIcon'
 import { useIconStore } from '../../stores/icons'
-import { ChevronLeft, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import {
   useEffect,
   useId,
@@ -43,41 +43,42 @@ export function AccountHeader({
   )
 }
 
-export function Money({ cents }: { cents: string }) {
+export function Money({ cents, grouped = false }: { cents: string; grouped?: boolean }) {
   const value = BigInt(cents || '0')
   const sign = value < 0n ? '-' : ''
   const absolute = value < 0n ? -value : value
-  return <>{`${sign}¥ ${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`}</>
+  const yuan = absolute / 100n
+  return <>{`${sign}¥ ${grouped ? yuan.toLocaleString('zh-CN') : yuan}.${String(absolute % 100n).padStart(2, '0')}`}</>
 }
 
 export function AccountRow({
+  masked,
   account,
   typeLabel,
   subTypeLabel,
   onClick,
 }: {
+  masked: boolean
   account: LedgerAccount
   typeLabel?: string
   subTypeLabel?: string
   onClick: () => void
 }) {
   return (
-    <button className="account-row" type="button" onClick={onClick}>
+    <button className="list-row account-row" type="button" onClick={onClick}>
       <AccountIcon iconKey={account.iconKey} nature={account.accountNature} />
       <span className="account-row__main">
-        <strong>
-          {account.name}
-          {account.accountNumberLast4 && ` · 尾号 ${account.accountNumberLast4}`}
-        </strong>
-        <small>{[typeLabel, subTypeLabel].filter(Boolean).join(' · ')}</small>
+        <strong>{account.name}</strong>
+        <small>{[typeLabel, subTypeLabel, account.accountNumberLast4 && '尾号 ' + account.accountNumberLast4].filter(Boolean).join(' · ')}</small>
       </span>
       <span className="account-row__amount">
         <strong>
-          {account.accountNature === 2 ? '欠款 ' : ''}
-          <Money cents={account.accountNature === 2 ? account.outstandingDebt : account.currentBalance} />
+          {!account.isEnabled && account.accountNature === 2 && '欠款 '}
+          {masked ? '••••' : <Money grouped cents={account.accountNature === 2 ? account.outstandingDebt : account.currentBalance} />}
         </strong>
         {!account.includeInNetWorth && <small>不计入净资产</small>}
       </span>
+      <ChevronRight size={18} />
     </button>
   )
 }

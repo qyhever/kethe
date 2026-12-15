@@ -10,19 +10,18 @@
   padding-bottom: calc(24px + var(--safe-bottom));
 }
 
-.ledger-management__nav {
-  background: var(--color-surface-raised);
+.ledger-list [data-current='true'] .list-icon { --icon-color: #008876; }
+.ledger-list [data-archived='true'] .list-icon { --icon-color: #8055cc; }
+.ledger-list .swipe-cell__actions button:only-child { background: var(--color-brand); }
+.ledger-management__badge {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+  font-size: var(--font-size-caption-1);
 }
 
-.ledger-management__nav .settings-header {
-  margin-bottom: 0;
-}
-
-:root .ledger-management > .settings-layout.ledger-management__content {
-  padding-top: 14px;
-}
-
-.ledger-management__group ul,
 .ledger-management__form,
 .ledger-management__templates {
   display: grid;
@@ -33,19 +32,6 @@
   list-style: none;
 }
 
-.ledger-management h2 {
-  margin: 0 0 10px;
-  font-size: var(--font-size-headline);
-}
-
-.ledger-management h2 small {
-  margin-left: 4px;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.ledger-management__group li,
 .ledger-management__form {
   border: 1px solid var(--color-border-subtle);
   border-radius: 16px;
@@ -53,67 +39,12 @@
   box-shadow: var(--shadow-sm);
 }
 
-.ledger-management__group ul { gap: 6px; }
-
-.ledger-management__group li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 6px;
-  padding: 6px 8px 6px 12px;
-  border-radius: 12px;
-}
-
-.ledger-management__group li[data-current='true'] {
-  border-color: var(--color-brand-border);
-  background: linear-gradient(120deg, var(--color-brand-soft), var(--color-surface-raised));
-}
-
-.ledger-management__identity {
-  display: flex;
-  align-items: center;
-  flex: 1 1 8rem;
-  min-width: 0;
-  min-height: 44px;
-  gap: 9px;
-}
-
-.ledger-management__cover {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--color-brand-tint);
-  color: var(--color-brand-active);
-}
-
-[data-current='true'] .ledger-management__cover {
-  background: var(--color-brand);
-  color: var(--color-on-brand);
-}
-
-[data-archived='true'] .ledger-management__cover {
-  background: var(--color-fill-secondary);
-  color: var(--color-text-secondary);
-}
-
-.ledger-management__identity strong {
-  display: block;
-  overflow-wrap: anywhere;
-  font-size: var(--font-size-callout);
-  line-height: var(--line-height-snug);
-}
-
-.ledger-management__identity small,
 .ledger-management__template small,
 .ledger-management__form > small {
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption-1);
 }
 
-.ledger-management__identity small:empty { display: none; }
 
 .ledger-management__actions {
   display: flex;
@@ -136,25 +67,6 @@
   background: transparent;
   color: var(--color-text-secondary);
   font-size: var(--font-size-footnote);
-}
-
-.ledger-management__group .ledger-management__actions {
-  margin-left: auto;
-}
-
-.ledger-management__group button {
-  min-width: 44px;
-  padding: 0 5px;
-  gap: 3px;
-}
-
-.ledger-management__group .ledger-management__actions .ledger-management__open {
-  color: var(--color-brand-hover);
-  font-weight: 600;
-}
-
-.ledger-management__nav .settings-header__action > .ledger-management__new {
-  background: transparent;
 }
 
 .ledger-management__actions button[type='submit'] {

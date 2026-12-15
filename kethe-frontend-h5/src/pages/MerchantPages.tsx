@@ -1,3 +1,4 @@
+import { ListHeading, ListIcon } from '../components/SettingsList'
 import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import type { BusinessIconOption } from '../api/icons'
 import { Loading } from '../components/Loading'
@@ -47,9 +48,9 @@ export function MerchantListPage() {
     }
   }, [ledger.id, signal, retry])
   return (
-    <main className="settings-layout account-page member-page merchant-page">
+    <main className="settings-list">
       <SettingsHeader
-        title={ledger.name + " · 商家设置"}
+        title="商家设置" subtitle={ledger.name}
         onBack={() => navigate('/profile')}
         action={
           <button
@@ -61,6 +62,7 @@ export function MerchantListPage() {
           </button>
         }
       />
+      {!loading && !error && <ListHeading title="全部商家" count={items.length} />}
       {loading ? (
         <Loading text="正在加载商家…" />
       ) : error ? (
@@ -71,20 +73,18 @@ export function MerchantListPage() {
           </button>
         </div>
       ) : (
-        <section className="member-list">
+        <section className="list-card">
           {items.map((item) => (
             <button
               type="button"
-              className="member-row"
+              className="list-row"
               key={item.id}
               disabled={ledger.isArchived}
               onClick={() =>
                 navigate('/profile/merchants/' + item.id + '/edit')
               }
             >
-              <span className="member-icon">
-                <MerchantIcon iconKey={item.iconKey} />
-              </span>
+              <ListIcon scene="merchant" iconKey={item.iconKey} />
               <strong>{item.name}</strong>
               <ChevronRight size={18} />
             </button>

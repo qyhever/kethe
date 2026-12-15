@@ -1,3 +1,4 @@
+import { ListHeading, ListIcon } from '../components/SettingsList'
 import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import type { BusinessIconOption } from '../api/icons'
 import { Loading } from '../components/Loading'
@@ -33,6 +34,17 @@ const dates = (item: ExpenseProject) =>
   item.startDate || item.endDate
     ? (item.startDate ?? '未指定') + ' ～ ' + (item.endDate ?? '未指定')
     : '未设置日期'
+
+function listDates(item: ExpenseProject) {
+  const { startDate, endDate } = item
+  const year = String(new Date().getFullYear())
+  const compact = (date: string) => (date.startsWith(year + '-') ? date.slice(5) : date).replaceAll('-', '.')
+  if (startDate && endDate) return startDate === endDate ? compact(startDate) : compact(startDate) + ' – ' + compact(endDate)
+  if (startDate) return compact(startDate) + ' 起'
+  if (endDate) return '至 ' + compact(endDate)
+  return '未设置日期'
+}
+
 export function ExpenseProjectListPage() {
   const { ledger, signal } = useLedgerScope()
   const navigate = useLedgerNavigate(),
@@ -82,9 +94,9 @@ export function ExpenseProjectListPage() {
     }
   }
   return (
-    <main className="settings-layout account-page member-page project-page">
+    <main className="settings-list">
       <SettingsHeader
-        title={ledger.name + " · 项目设置"}
+        title="项目设置" subtitle={ledger.name}
         onBack={() => navigate('/profile')}
         action={ledger.isArchived ? null :
           <button
@@ -96,18 +108,19 @@ export function ExpenseProjectListPage() {
           </button>
         }
       />
-      <div className="project-tabs">
+      <div className="list-tabs">
         {['active', 'archived'].map((value, i) => (
           <button
             type="button"
             key={value}
             aria-pressed={status === value}
-            onClick={() => setStatus(value)}
+            onClick={() => { setOpenId(null); setStatus(value) }}
           >
             {['未归档', '已归档'][i]}
           </button>
         ))}
       </div>
+      {!loading && !error && <ListHeading title={status === 'archived' ? '已归档项目' : '未归档项目'} count={items.length}>累计支出</ListHeading>}
       {loading ? (
         <Loading />
       ) : error ? (
@@ -116,9 +129,10 @@ export function ExpenseProjectListPage() {
           <button onClick={() => void load()}>重试</button>
         </p>
       ) : (
-        <section className="member-list">
+        <section className="list-card">
           {items.map((item) => (
             <SwipeCell
+              disabled={ledger.isArchived}
               key={item.id}
               actionWidth={144}
               open={openId === item.id}
@@ -155,18 +169,16 @@ export function ExpenseProjectListPage() {
             >
               <button
                 type="button"
-                className="member-row"
+                className="list-row"
                 onClick={() => navigate(root + '/' + item.id)}
               >
-                <span className="member-icon">
-                  <ExpenseProjectIcon iconKey={item.iconKey} />
-                </span>
+                <ListIcon scene="expense-project" iconKey={item.iconKey} />
                 <span className="project-name">
                   <strong>{item.name}</strong>
-                  <small>{dates(item)}</small>
+                  <small>{listDates(item)}</small>
                 </span>
                 <span className="project-total">
-                  <Money cents={item.expenseAmount} />
+                  <Money grouped cents={item.expenseAmount} />
                   <small>{item.transactionCount} 笔</small>
                 </span>
                 <ChevronRight size={18} />

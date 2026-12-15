@@ -1,22 +1,6 @@
 .project-page {
   padding-bottom: calc(var(--space-8, 32px) + env(safe-area-inset-bottom));
 }
-.project-tabs {
-  display: flex;
-  gap: var(--space-3, 12px);
-  padding: var(--space-4, 16px);
-}
-.project-tabs button {
-  flex: 1;
-  padding: var(--space-3, 12px);
-  border-radius: var(--radius-md, 12px);
-  background: var(--color-fill);
-  color: var(--color-text-primary);
-}
-.project-tabs button[aria-pressed='true'] {
-  background: var(--color-brand);
-  color: var(--color-on-brand);
-}
 .project-name {
   flex: 1;
   min-width: 0;
@@ -35,7 +19,6 @@
   font-size: var(--font-size-caption-1);
 }
 .project-total {
-  flex-shrink: 0;
   text-align: right;
 }
 .project-card {
@@ -98,7 +81,6 @@
   margin: var(--space-6, 24px) auto;
 }
 
-.project-page .member-list,
 .project-page .member-form,
 .project-page .member-row {
   background: var(--color-surface);
@@ -112,9 +94,6 @@
 }
 .project-page .member-page__status {
   color: var(--color-text-secondary);
-}
-.project-page .project-name strong {
-  flex: initial;
 }
 .project-page .project-card .member-row strong {
   min-width: 0;
@@ -152,7 +131,6 @@
   line-height: var(--line-height-relaxed);
 }
 
-.project-page .member-list,
 .project-page .member-form {
   margin: var(--space-4, 16px);
   border-radius: var(--radius-lg, 20px);

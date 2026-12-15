@@ -1,4 +1,6 @@
-import { Archive, ArchiveRestore, BookOpen, Car, ChevronRight, GraduationCap, Notebook, PaintRoller, PawPrint, Pencil, Plus, Store } from 'lucide-react'
+import { ListHeading } from '../components/SettingsList'
+import { SwipeCell } from '../components/SwipeCell'
+import { Archive, ArchiveRestore, BookOpen, Car, Ellipsis, GraduationCap, Notebook, PaintRoller, PawPrint, Pencil, Plus, Store } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -30,6 +32,7 @@ export function LedgerManagementPage() {
   const navigate = useNavigate()
   const navigateInLedger = useLedgerNavigate()
   const toast = useToast()
+  const [openId, setOpenId] = useState<string | null>(null)
   const [archiving, setArchiving] = useState<PersonalLedger | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -57,44 +60,52 @@ export function LedgerManagementPage() {
   const renderGroup = (archived: boolean) => {
     const items = ledgers.filter((item) => item.isArchived === archived)
     if (!items.length) return null
-    return <section className="ledger-management__group">
-      <h2>{archived ? '已归档' : '可用账本'} <small>{items.length}</small></h2>
-      <ul>{items.map((item) => <li key={item.id} data-current={item.id === ledger.id} data-archived={archived}>
-        <div className="ledger-management__identity">
-          <span className="ledger-management__cover"><LedgerIcon templateId={item.templateId} /></span>
-          <div><strong>{item.name}</strong><small>{[item.isDefault && '默认', item.id === ledger.id && '当前账本'].filter(Boolean).join(' · ')}</small></div>
-        </div>
-        <div className="ledger-management__actions">
-          {(archived || item.id !== ledger.id) && <button className="ledger-management__open" type="button" disabled={busy} onClick={() => {
-            if (archived) {
-              navigate('/home?ledgerId=' + item.id)
-            } else {
-              select(item.id)
-              navigate('/home')
-            }
-          }}>{archived ? '查看历史' : '切换'}<ChevronRight size={15} /></button>}
-          <button type="button" disabled={busy} onClick={() => openForm('/profile/ledgers/' + item.id + '/edit')}><Pencil size={15} />编辑</button>
-          {!item.isDefault && <button type="button" disabled={busy} onClick={() => {
-            if (archived) void changeArchive(item)
-            else setArchiving(item)
-          }}>{archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}{archived ? '恢复' : '归档'}</button>}
-        </div>
-      </li>)}</ul>
+    return <section>
+      <ListHeading title={archived ? '已归档' : '可用账本'} count={items.length} />
+      <div className="list-card">
+        {items.map(item => (
+          <SwipeCell
+            key={item.id}
+            disabled={busy}
+            actionWidth={item.isDefault ? 72 : 144}
+            open={openId === item.id}
+            onOpenChange={open => setOpenId(open ? item.id : null)}
+            actions={<>
+              <button type="button" disabled={busy} onClick={() => openForm('/profile/ledgers/' + item.id + '/edit')}><Pencil size={15} />编辑</button>
+              {!item.isDefault && <button type="button" disabled={busy} onClick={() => {
+                setOpenId(null)
+                if (archived) void changeArchive(item)
+                else setArchiving(item)
+              }}>{archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}{archived ? '恢复' : '归档'}</button>}
+            </>}
+          >
+            <div className="list-actions" data-current={item.id === ledger.id} data-archived={archived}>
+              <button className="list-row" type="button" disabled={busy} onClick={() => {
+                if (archived) navigate('/home?ledgerId=' + item.id)
+                else if (item.id === ledger.id) openForm('/profile/ledgers/' + item.id + '/edit')
+                else {
+                  select(item.id)
+                  navigate('/home')
+                }
+              }}>
+                <span className="list-icon"><LedgerIcon templateId={item.templateId} /></span>
+                <span className="list-row__name"><strong>{item.name}</strong>{item.isDefault && <small>默认账本</small>}</span>
+                <span className="ledger-management__badge">{archived ? '查看历史' : item.id === ledger.id ? '当前' : '切换'}</span>
+              </button>
+              <button className="list-more" type="button" disabled={busy} aria-label={item.name + '的操作'} aria-expanded={openId === item.id} onClick={() => setOpenId(item.id)}><Ellipsis size={18} /></button>
+            </div>
+          </SwipeCell>
+        ))}
+      </div>
     </section>
   }
 
-  return <main className="ledger-management">
-    <div className="settings-layout ledger-management__nav">
-      <SettingsHeader title="账本管理" onBack={() => navigateInLedger('/profile')} action={
-        <button className="ledger-management__new" type="button" aria-label="新建账本" disabled={busy} onClick={() => openForm('/profile/ledgers/new')}>
-          <Plus size={22} aria-hidden="true" />
-        </button>
-      } />
-    </div>
-    <div className="settings-layout ledger-management__content">
-      {renderGroup(false)}
-      {renderGroup(true)}
-    </div>
+  return <main className="settings-list ledger-list">
+    <SettingsHeader title="账本管理" onBack={() => navigateInLedger('/profile')} action={
+      <button type="button" aria-label="新建账本" disabled={busy} onClick={() => openForm('/profile/ledgers/new')}><Plus /></button>
+    } />
+    {renderGroup(false)}
+    {renderGroup(true)}
     <Dialog open={!!archiving} title="归档账本" description={`归档后，“${archiving?.name ?? ''}”中的流水仅可查看。恢复后可以继续记账。`} confirmText="归档" loading={busy} onCancel={() => setArchiving(null)} onConfirm={() => { if (archiving) void changeArchive(archiving) }} />
   </main>
 }

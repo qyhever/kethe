@@ -1,0 +1,141 @@
+/* 仅这些列表支持小于全局 375px 的视口。 */
+html:has(.settings-list) { min-width: 0; }
+
+.settings-list {
+  --list-inset: 15px;
+  --list-gap: 12px;
+  min-height: 100dvh;
+  padding: calc(var(--safe-top) + 12px) max(16px, var(--safe-right)) calc(36px + var(--safe-bottom)) max(16px, var(--safe-left));
+  color: var(--color-text-primary);
+  background: radial-gradient(circle at 100% 0, #dfecffb0, transparent 300px), var(--color-background-secondary);
+}
+
+.settings-list .settings-header { margin: 0 -6px 18px; min-height: 44px; }
+.settings-list .settings-header h1 { font-size: 19px; font-weight: 600; line-height: 1.45; }
+.settings-list .settings-header small {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font: 400 var(--font-size-caption-1)/1.45 var(--font-family-sans);
+  text-overflow: ellipsis;
+}
+.settings-list button:disabled { cursor: default; }
+.settings-list .settings-header button:disabled { opacity: .4; }
+
+.list-tabs {
+  display: flex;
+  padding: 4px;
+  border-radius: 14px;
+  background: #e6eaf0;
+}
+.list-tabs button {
+  flex: 1;
+  min-height: 36px;
+  border-radius: 11px;
+  background: transparent;
+  font-size: var(--font-size-small);
+}
+.list-tabs button:is([aria-selected='true'], [aria-pressed='true']) {
+  color: var(--color-brand);
+  background: var(--color-surface-raised);
+  box-shadow: 0 1px 4px #19365812;
+  font-weight: 600;
+}
+
+.list-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 22px 5px 9px;
+  color: var(--color-text-regular);
+  font: 600 var(--font-size-small)/1.45 var(--font-family-sans);
+}
+.list-heading small, .list-heading span {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  font-weight: 400;
+}
+.list-heading span { margin-left: auto; }
+.list-heading button {
+  margin: -10px 0;
+  min-height: 40px;
+  background: transparent;
+  color: var(--color-brand);
+}
+.list-card {
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border-radius: 20px;
+  background: var(--color-surface-raised);
+  box-shadow: 0 2px 9px #243e6310;
+}
+/* 避免收起时操作按钮的底色透出卡片圆角。 */
+.list-card .swipe-cell:not(.swipe-cell--dragging) .swipe-cell__actions[inert] {
+  visibility: hidden;
+  transition: visibility 0s var(--duration-normal);
+}
+.list-card > * + * { border-top: 1px solid var(--color-background-tertiary); }
+.list-row, .list-actions {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.list-row {
+  gap: var(--list-gap);
+  padding: 12px var(--list-inset);
+  min-height: 68px;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  font-size: var(--font-size-subheadline);
+  font-variant-numeric: tabular-nums;
+}
+.list-actions .list-row:not(:last-child) { padding-right: 0; }
+.list-more {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  min-height: 48px;
+  background: transparent;
+}
+.list-more, .list-row > svg { color: var(--color-text-tertiary); flex-shrink: 0; }
+.list-row > strong, .list-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.list-row strong { font-size: var(--font-size-callout); font-weight: 600; }
+.list-row small {
+  display: block;
+  margin-top: 3px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption-1);
+  font-weight: 400;
+}
+.list-row :is(.project-total, .member-row__amount, .account-row__amount) {
+  font-size: inherit;
+  font-weight: 600;
+  max-width: 49%;
+  overflow-wrap: anywhere;
+}
+.list-icon, .settings-list .category-icon-badge, .settings-list .account-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  color: var(--icon-color, var(--color-brand));
+  background: color-mix(in srgb, currentColor 10%, white);
+  box-shadow: none;
+}
+@media (max-width: 360px) {
+  .settings-list { --list-inset: 11px; --list-gap: 8px; padding-inline: max(11px, var(--safe-left)) max(11px, var(--safe-right)); }
+  .account-list-page .account-summary { padding-inline: 14px; }
+  .list-row { font-size: var(--font-size-footnote); }
+  .list-row strong { font-size: var(--font-size-subheadline); }
+}

@@ -1,8 +1,9 @@
+import { ListHeading, ListIcon } from '../components/SettingsList'
 import { useLedgerScope, useLedgerNavigate } from '../components/Auth/ledger-scope'
 import type { BusinessIconOption } from '../api/icons'
 import { Loading } from '../components/Loading'
 import { SettingsHeader } from '../components/SettingsHeader'
-import { ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { createMember, fetchMember, fetchMemberOptions, fetchMembers, removeMember, updateMember, type LedgerMember } from '../api/members'
@@ -43,16 +44,18 @@ export function MemberSettingsPage() {
       await load()
     } catch (reason) { toast.error(message(reason)) } finally { setDeleting(false) }
   }
-  return <main className="settings-layout account-page member-page">
-    <SettingsHeader title={ledger.name + " · 成员设置"} onBack={() => navigate('/profile')} action={<button type="button" aria-label="新增成员" disabled={ledger.isArchived} onClick={() => navigate('/profile/members/new')}><Plus /></button>} />
-    <p className="member-page__hint">金额为全部未删除流水的累计支出</p>
-    {loading ? <Loading text="正在加载成员…" /> : error ? <div className="member-page__status" role="alert">{error}<button type="button" onClick={() => void load()}>重试</button></div> : <section className="member-list">
-      {members.map(member => <SwipeCell key={member.id} actionWidth={144} open={openId === member.id} onOpenChange={open => setOpenId(open ? member.id : null)} actions={ledger.isArchived ? null : <>
+  return <main className="settings-list">
+    <SettingsHeader title="成员设置" subtitle={ledger.name} onBack={() => navigate('/profile')} action={<button type="button" aria-label="新增成员" disabled={ledger.isArchived} onClick={() => navigate('/profile/members/new')}><Plus /></button>} />
+    {!loading && !error && <ListHeading title="全部成员" count={members.length}>累计支出</ListHeading>}
+    {loading ? <Loading text="正在加载成员…" /> : error ? <div className="member-page__status" role="alert">{error}<button type="button" onClick={() => void load()}>重试</button></div> : <section className="list-card">
+      {members.map(member => <SwipeCell disabled={ledger.isArchived} key={member.id} actionWidth={144} open={openId === member.id} onOpenChange={open => setOpenId(open ? member.id : null)} actions={ledger.isArchived ? null : <>
         <button type="button" onClick={() => navigate('/profile/members/' + member.id + '/edit')}><Pencil size={17} />编辑</button>
         <button type="button" onClick={() => { setOpenId(null); setPending(member) }}><Trash2 size={17} />删除</button>
-      </>}><button type="button" className="member-row" onClick={() => navigate('/flow?memberId=' + member.id + '&type=expense&source=members')}>
-        <span className="member-icon"><MemberIcon iconKey={member.iconKey} /></span><strong>{member.name}</strong><span className="member-row__amount"><Money cents={member.expenseAmount ?? '0'} /></span><ChevronRight size={18} />
-      </button></SwipeCell>)}
+      </>}><div className="list-actions"><button type="button" className="list-row" onClick={() => navigate('/flow?memberId=' + member.id + '&type=expense&source=members')}>
+        <ListIcon scene="member" iconKey={member.iconKey} /><strong>{member.name}</strong><span className="member-row__amount"><Money grouped cents={member.expenseAmount ?? '0'} /></span>{ledger.isArchived && <ChevronRight size={18} />}
+      </button>
+      {!ledger.isArchived && <button type="button" className="list-more" aria-label={member.name + '的操作'} aria-expanded={openId === member.id} onClick={() => setOpenId(member.id)}><Ellipsis size={18} /></button>}
+      </div></SwipeCell>)}
       {members.length === 0 && <p className="member-page__status">暂无成员，添加一个吧</p>}
     </section>}
     <Dialog open={pending !== null} title="删除成员" description={'确定删除“' + (pending?.name ?? '') + '”吗？历史流水将保留成员关联，新增记账将无法选择该成员。'} danger confirmText="删除" loading={deleting} onConfirm={confirmDelete} onCancel={() => setPending(null)} />

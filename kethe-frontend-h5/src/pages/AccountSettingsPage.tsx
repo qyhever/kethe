@@ -1,8 +1,9 @@
+import { ListHeading } from '../components/SettingsList'
 import { useLedgerNavigate } from '../components/Auth/ledger-scope'
 import { Loading } from '../components/Loading'
 import { SettingsHeader } from '../components/SettingsHeader'
 import './AccountTransactionsPage.css'
-import { AlertCircle, Check, ChevronDown, Circle, Edit3, Ellipsis, LoaderCircle, Plus, Power, RotateCcw, Trash2 } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Circle, Edit3, Ellipsis, Eye, EyeOff, LoaderCircle, Plus, Power, RotateCcw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { createAccount, fetchAccount, fetchAccountOptions, fetchAccounts, removeAccount, updateAccount } from '../api/ledger'
@@ -31,6 +32,7 @@ function useAccountOptions() {
 export function AccountSettingsPage() {
   const navigate = useLedgerNavigate()
   const { options } = useAccountOptions()
+  const [masked, setMasked] = useState(false)
   const [accounts, setAccounts] = useState<LedgerAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -47,22 +49,32 @@ export function AccountSettingsPage() {
   const liabilityTotal = addMoney(liabilities, (item) => item.outstandingDebt)
   const netWorth = (BigInt(addMoney(assets.filter((item) => item.includeInNetWorth), (item) => item.currentBalance)) - BigInt(addMoney(liabilities.filter((item) => item.includeInNetWorth), (item) => item.outstandingDebt))).toString()
   const renderGroup = (title: string, items: LedgerAccount[]) => items.length > 0 && (
-    <section className="account-group">
-      <h2>{title} <small>({items.length})</small></h2>
-      <div className="account-group__card">{items.map((account) => {
+    <section>
+      <ListHeading title={title} count={items.length} />
+      <div className="list-card">{items.map((account) => {
         const type = optionFor(options, account.accountType)
         const subType = type?.subTypes.find((item) => item.value === account.accountSubType)
-        return <AccountRow key={account.id} account={account} typeLabel={type?.label} subTypeLabel={subType?.label} onClick={() => navigate(`/profile/accounts/${account.id}`)} />
+        return <AccountRow masked={masked} key={account.id} account={account} typeLabel={type?.label} subTypeLabel={subType?.label} onClick={() => navigate(`/profile/accounts/${account.id}`)} />
       })}</div>
     </section>
   )
   return (
-    <main className="settings-layout account-page account-list-page">
+    <main className="settings-list account-list-page">
       <SettingsHeader title="账户设置" onBack={() => navigate('/profile')} action={<button type="button" aria-label="新增账户" onClick={() => navigate('/profile/accounts/new')}><Plus /></button>} />
-      {!loading && !error && accounts.length > 0 && <section className="account-summary"><span>净资产 <AlertCircle size={13} /></span><strong><Money cents={netWorth} /></strong><div><span>资产合计<strong><Money cents={assetTotal} /></strong></span><span>负债合计<strong><Money cents={liabilityTotal} /></strong></span></div></section>}
-      <button className="account-statistics-entry" type="button" onClick={() => navigate('/chart/account-transactions?source=accounts')}>交易笔数统计</button>
+      {!loading && !error && accounts.length > 0 && (
+        <section className="account-summary">
+          <button type="button" aria-label={masked ? '显示金额' : '隐藏金额'} onClick={() => setMasked(!masked)}>
+            净资产 {masked ? <EyeOff size={17} /> : <Eye size={17} />}
+          </button>
+          <strong>{masked ? '••••' : <Money cents={netWorth} grouped />}</strong>
+          <div>
+            <span>资产合计<strong>{masked ? '••••' : <Money cents={assetTotal} grouped />}</strong></span>
+            <span>负债合计<strong>{masked ? '••••' : <Money cents={liabilityTotal} grouped />}</strong></span>
+          </div>
+        </section>
+      )}
       <div className="account-page__content" aria-live="polite">{loading ? <Loading text="正在加载账户…" /> : error ? <PageStatus text={error} retry={load} /> : accounts.length === 0 ? <PageStatus text="还没有账户" secondary="创建账户后，资产与负债会在这里汇总" /> : <>{renderGroup('资产账户', assets)}{renderGroup('负债账户', liabilities)}{renderGroup('已停用账户', disabled)}</>}</div>
-      {/* <BottomAction onClick={() => navigate('/profile/accounts/new')}><Plus />新增账户</BottomAction> */}
+      <button className="account-statistics-entry" type="button" onClick={() => navigate('/chart/account-transactions?source=accounts')}>交易笔数统计</button>
     </main>
   )
 }
