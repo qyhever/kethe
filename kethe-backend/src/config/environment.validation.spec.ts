@@ -195,3 +195,29 @@ describe('environmentValidationSchema', () => {
     },
   )
 })
+
+describe('PASSKEY_ORIGIN', () => {
+  it.each(['http://localhost:5173', 'https://app.example.org'])(
+    'allows %s',
+    (origin) => {
+      expect(
+        environmentValidationSchema.validate({
+          ...requiredEnvironment,
+          PASSKEY_ORIGIN: origin,
+        }).error,
+      ).toBeUndefined()
+    },
+  )
+  it.each([
+    'http://app.example.org',
+    'https://app.example.org/api',
+    'https://app.example.org/',
+  ])('rejects %s', (origin) => {
+    expect(
+      environmentValidationSchema.validate({
+        ...requiredEnvironment,
+        PASSKEY_ORIGIN: origin,
+      }).error,
+    ).toBeDefined()
+  })
+})

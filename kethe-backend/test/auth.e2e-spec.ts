@@ -1,3 +1,5 @@
+import { PasskeyController } from '../src/auth/passkey.controller'
+import { PasskeyService } from '../src/auth/passkey.service'
 import {
   ForbiddenException,
   INestApplication,
@@ -32,7 +34,13 @@ describe('AuthController (e2e)', () => {
     list: jest.fn(),
     revoke: jest.fn(),
   }
+  const passkeys = {
+    authenticate: jest.fn(),
+    loginOptions: jest.fn(),
+    rename: jest.fn(),
+  }
   const authService = {
+    createLoginSession: jest.fn(),
     login: jest.fn(),
     notifyLoginSuccess: jest
       .fn<Promise<void>, [LoginSuccessNotificationContext]>()
@@ -60,8 +68,9 @@ describe('AuthController (e2e)', () => {
   beforeEach(async () => {
     jest.clearAllMocks()
     const module = await Test.createTestingModule({
-      controllers: [AuthController, UserController],
+      controllers: [AuthController, UserController, PasskeyController],
       providers: [
+        { provide: PasskeyService, useValue: passkeys },
         { provide: AuthService, useValue: authService },
         {
           provide: VerificationCodeService,
@@ -88,6 +97,58 @@ describe('AuthController (e2e)', () => {
     app.useGlobalInterceptors(new ResponseInterceptor())
     app.useGlobalFilters(new GlobalExceptionFilter())
     await app.init()
+  })
+
+  it('通行密钥登录复用会话并通知登录成功', async () => {
+    const challenge = 'a'.repeat(43)
+    const tokens = { accessToken: 'access', refreshToken: 'refresh' }
+    passkeys.loginOptions.mockResolvedValue({ challenge })
+    passkeys.authenticate.mockResolvedValue({
+      id: 1,
+      email: 'user@example.org',
+    })
+    authService.createLoginSession.mockResolvedValue(tokens)
+    await request(app.getHttpServer())
+      .post('/api/auth/passkeys/login/options')
+      .expect(200)
+    await request(app.getHttpServer())
+      .post('/api/auth/passkeys/login')
+      .set('User-Agent', 'browser')
+      .send({ challenge, credential: { id: 'key' } })
+      .expect(200)
+      .expect({ success: true, data: tokens, message: '请求成功' })
+    expect(authService.createLoginSession).toHaveBeenCalledWith(1, 'browser')
+    expect(authService.notifyLoginSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'user@example.org' }),
+    )
+  })
+
+  it('拒绝非法挑战及匿名管理请求', async () => {
+    const server = app.getHttpServer()
+    await request(server)
+      .post('/api/auth/passkeys/login')
+      .send({ challenge: 'short', credential: [] })
+      .expect(200)
+    expect(passkeys.authenticate).not.toHaveBeenCalled()
+    await request(server).get('/api/auth/passkeys').expect(401)
+    await request(server)
+      .post('/api/auth/passkeys/register/options')
+      .expect(401)
+    await request(server).post('/api/auth/passkeys/register').expect(401)
+    await request(server).patch('/api/auth/passkeys/key').expect(401)
+    await request(server).delete('/api/auth/passkeys/key').expect(401)
+  })
+
+  it('使用当前账号重命名并清除空白', async () => {
+    const id = '51a33080-9597-4be4-8f73-bdee43df501d'
+    jwtService.verifyAsync.mockResolvedValueOnce({ type: 'access', sub: 9 })
+    passkeys.rename.mockResolvedValue(null)
+    await request(app.getHttpServer())
+      .patch('/api/auth/passkeys/' + id)
+      .set('Authorization', 'Bearer test')
+      .send({ name: '  我的密钥  ' })
+      .expect(200)
+    expect(passkeys.rename).toHaveBeenCalledWith(9, id, '我的密钥')
   })
 
   it('POST /auth/registration-code 应该发送注册验证码', async () => {

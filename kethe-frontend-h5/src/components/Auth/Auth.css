@@ -331,3 +331,25 @@
     font-size: 15px;
   }
 }
+
+.auth-form__passkey {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 14px;
+  border: 1px solid var(--auth-accent);
+  border-radius: var(--radius-full);
+  color: var(--auth-accent);
+  background: var(--color-surface-raised);
+  font-weight: 600;
+}
+
+.auth-form__passkey:disabled { opacity: 0.6; }
+.auth-page--login .auth-main:has(.auth-form__passkey) { padding-bottom: calc(112px + var(--safe-bottom)); }
+
+@media (max-width: 374px) {
+  html:has(.auth-page--login, .passkeys-page) { min-width: 0; }
+}

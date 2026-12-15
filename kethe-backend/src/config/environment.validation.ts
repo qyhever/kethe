@@ -7,6 +7,7 @@ export type JwtExpiration =
 
 export interface EnvironmentVariables {
   NODE_ENV: NodeEnvironment
+  PASSKEY_ORIGIN?: string
   PORT: number
   DB_TYPE: DatabaseType
   DB_DATABASE: string
@@ -47,6 +48,17 @@ export const environmentValidationSchema = Joi.object<EnvironmentVariables>({
   NODE_ENV: Joi.string()
     .valid('development', 'test', 'production')
     .default('development'),
+  PASSKEY_ORIGIN: Joi.string()
+    .uri({ scheme: ['https', 'http'] })
+    .custom((value: string, helpers) => {
+      const url = new URL(value)
+      if (
+        url.origin !== value ||
+        (url.protocol !== 'https:' && url.hostname !== 'localhost')
+      )
+        return helpers.error('string.uri')
+      return value
+    }),
   PORT: Joi.number().port().default(6308),
   DB_TYPE: Joi.string().valid('mysql', 'postgres').default('mysql'),
   DB_DATABASE: Joi.string().min(1).required(),

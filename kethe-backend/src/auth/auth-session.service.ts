@@ -76,6 +76,17 @@ export class AuthSessionService {
     }
   }
 
+  async recentlyAuthenticated(userId: number, id?: string) {
+    if (!id) return false
+    return this.sessions.existsBy({
+      ...this.active(userId),
+      id,
+      createdAt: Raw(
+        (column) => `${column} > UTC_TIMESTAMP() - INTERVAL 5 MINUTE`,
+      ),
+    })
+  }
+
   async checkAccess(userId: number, id: string) {
     const criteria = { ...this.active(userId), id }
     const session = await this.sessions.findOne({

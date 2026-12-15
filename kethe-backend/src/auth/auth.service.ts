@@ -71,12 +71,16 @@ export class AuthService {
       }
     }
 
+    return this.createLoginSession(user.id, userAgent)
+  }
+
+  async createLoginSession(userId: number, userAgent?: string) {
     const sid = randomUUID()
     const { tokens, refreshJti, expiresAt } = await this.issueTokens(
-      user.id,
+      userId,
       sid,
     )
-    await this.sessions.create(sid, user.id, refreshJti, expiresAt, userAgent)
+    await this.sessions.create(sid, userId, refreshJti, expiresAt, userAgent)
     return tokens
   }
 

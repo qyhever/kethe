@@ -1,3 +1,6 @@
+import { Passkey, PasskeyChallenge } from './entities/passkey.entity'
+import { PasskeyService } from './passkey.service'
+import { PasskeyController } from './passkey.controller'
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { ConfigService } from '@nestjs/config'
@@ -18,7 +21,12 @@ import { AccessTokenGuard } from './guards/access-token.guard'
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([EmailVerificationCode, AuthSession]),
+    TypeOrmModule.forFeature([
+      EmailVerificationCode,
+      AuthSession,
+      Passkey,
+      PasskeyChallenge,
+    ]),
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (
@@ -33,8 +41,9 @@ import { AccessTokenGuard } from './guards/access-token.guard'
     MailModule,
     UserModule,
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, PasskeyController],
   providers: [
+    PasskeyService,
     AuthService,
     AuthSessionService,
     VerificationCodeService,

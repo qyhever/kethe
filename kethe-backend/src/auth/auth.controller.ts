@@ -1,3 +1,4 @@
+import { recordLogin } from './record-login'
 import {
   Body,
   Controller,
@@ -5,7 +6,6 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Logger,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -39,8 +39,6 @@ import { ChangePasswordDto } from './dto/change-password.dto'
 @ApiTags('认证')
 @Controller('auth')
 export class AuthController {
-  private readonly logger = new Logger(AuthController.name)
-
   constructor(
     private readonly authService: AuthService,
     private readonly verificationCodeService: VerificationCodeService,
@@ -160,17 +158,7 @@ export class AuthController {
     const result = await this.authService.login(dto, userAgent)
 
     if (!('error' in result)) {
-      const loginContext = {
-        email: dto.email,
-        event: 'user_login' as const,
-        ip: request.ip,
-        message: '用户登录成功',
-        requestId: request.requestId,
-        userAgent,
-      }
-
-      this.logger.log(loginContext)
-      void this.authService.notifyLoginSuccess(loginContext)
+      recordLogin(this.authService, dto.email, request)
     }
 
     return result

@@ -1,3 +1,4 @@
+import { PasskeysPage } from './pages/PasskeysPage'
 import { loadIconCatalog } from './stores/icons'
 import { MerchantListPage, MerchantEditPage } from './pages/MerchantPages'
 import { ExpenseProjectListPage, ExpenseProjectEditPage, ExpenseProjectDetailPage } from './pages/ExpenseProjectPages'
@@ -118,6 +119,7 @@ function App() {
           <Route path="/profile/user/avatar" element={<UserProfileAvatarPage />} />
           <Route path="/profile/settings" element={<SettingsPage />} />
           <Route path="/profile/settings/security" element={<AccountSecurityPage />} />
+          <Route path="/profile/settings/security/passkeys" element={<PasskeysPage />} />
           <Route path="/profile/settings/security/devices" element={<LoginDevicesPage />} />
           <Route path="/profile/settings/security/reset-password" element={<ResetPasswordPage />} />
           <Route path="/profile/categories" element={<CategorySettingsPage />} />

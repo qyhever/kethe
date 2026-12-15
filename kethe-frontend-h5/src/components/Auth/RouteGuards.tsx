@@ -1,3 +1,4 @@
+import { PasskeySuggestion } from './PasskeySheet'
 import { Loading } from '../Loading'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuthStore } from '../../stores/auth'
@@ -19,7 +20,8 @@ export function RequireAuth() {
     return <Navigate replace to="/login" state={{ from: location }} />
   }
 
-  return <Outlet />
+  const suggest = location.state?.suggestPasskey && location.pathname === '/home'
+  return <><Outlet />{suggest && <PasskeySuggestion />}</>
 }
 
 export function RequireAnonymous() {
