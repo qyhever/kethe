@@ -47,19 +47,23 @@ final class Privacy {
         context = request
         message = nil
         defer { if context === request { context = nil } }
-        do {
-            let success = try await request.evaluatePolicy(.deviceOwnerAuthentication,
-                localizedReason: setting == nil ? "解锁 Kethe" : "更改应用锁设置")
-            guard context === request, success else { return }
-            if let setting {
-                enabled = setting
-                UserDefaults.standard.set(setting, forKey: "appLock")
+        let reason = setting == nil ? "解锁 Kethe" : "更改应用锁设置"
+        let success = await withCheckedContinuation { continuation in
+            request.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
+                continuation.resume(returning: success)
             }
-            locked = false
-            refreshShield()
-        } catch {
-            if context === request { message = "验证未完成，请重试。" }
         }
+        guard context === request else { return }
+        guard success else {
+            message = "验证未完成，请重试。"
+            return
+        }
+        if let setting {
+            enabled = setting
+            UserDefaults.standard.set(setting, forKey: "appLock")
+        }
+        locked = false
+        refreshShield()
     }
 }
 

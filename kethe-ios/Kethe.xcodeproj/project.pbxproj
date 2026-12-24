@@ -24,8 +24,8 @@
 			productType = "com.apple.product-type.app-extension";
 		};
 		000000000000000000000088 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		000000000000000000000089 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000090, 000000000000000000000091,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		000000000000000000000090 = {
+		000000000000000000000089 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000093, 000000000000000000000094,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		000000000000000000000093 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -42,7 +42,7 @@
 			};
 			name = Debug;
 		};
-		000000000000000000000091 = {
+		000000000000000000000094 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
