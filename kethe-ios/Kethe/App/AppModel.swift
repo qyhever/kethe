@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 @MainActor @Observable
 final class AppModel {
@@ -7,12 +8,32 @@ final class AppModel {
     enum Dashboard: Equatable { case loading, empty, ready(Overview), failed(String) }
 
     private(set) var screen = Screen.starting
-    private(set) var dashboard = Dashboard.loading
+    private(set) var dashboard = Dashboard.loading {
+        didSet { publishWidget() }
+    }
+    var showAmounts = false {
+        didSet {
+            if let preferenceKey { defaults.set(showAmounts, forKey: preferenceKey + ".widget") }
+            publishWidget()
+        }
+    }
+
+    private func publishWidget() {
+        if showAmounts, !privacy.enabled, screen == .home, case .ready(let overview) = dashboard {
+            WidgetSummary.current = WidgetSummary(date: Date(), income: "¥" + overview.month.income.input,
+                                                  expense: "¥" + overview.month.expense.input)
+        } else {
+            guard WidgetSummary.current != nil else { return }
+            WidgetSummary.current = nil
+        }
+        WidgetCenter.shared.reloadTimelines(ofKind: "KetheOverview")
+    }
     private(set) var ledgers: [Ledger] = []
     private(set) var selected: Ledger?
     private(set) var signingIn = false
     private(set) var loginMessage: String?
 
+    let privacy = Privacy()
     let repository: Repository
     private(set) var archived: [Ledger] = []
     private(set) var changes = UUID()
@@ -89,6 +110,8 @@ final class AppModel {
 
     private func reset(message: String? = nil) {
         requestID = UUID()
+        QuickEntryRequest.shared.pending = false
+        showAmounts = false
         preferenceKey = nil
         selected = nil
         ledgers = []
@@ -112,6 +135,7 @@ final class AppModel {
             guard requestID == id else { return }
             let key = "\(repository.api.baseURL.absoluteString).ledger.\(user.id)"
             preferenceKey = key
+            showAmounts = !privacy.enabled && defaults.bool(forKey: key + ".widget")
             ledgers = available
             archived = all.filter(\.isArchived)
             screen = .home
@@ -134,14 +158,15 @@ final class AppModel {
 
     // A form may have stayed open while another client archived its ledger.
     // The server still checks the ledger under lock when it commits the write.
-    func requireWritable(_ ledger: Ledger) async throws {
+    func requireWritable(_ ledger: Ledger, keepSelection: Bool = false) async throws {
         guard selected == ledger, !ledger.isArchived else { throw EntryError.readOnly }
         let all = try await repository.ledgers()
         guard selected == ledger, let current = all.first(where: { $0.id == ledger.id }) else {
             throw EntryError.readOnly
         }
+        if keepSelection && current.name != ledger.name { throw EntryError.ledgerChanged }
         if current.isArchived {
-            await applyLedger(current, created: false)
+            if !keepSelection { await applyLedger(current, created: false) }
             throw EntryError.readOnly
         }
     }

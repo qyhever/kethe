@@ -45,6 +45,7 @@ struct PersonalView: View {
                 if Passkeys.domain != nil {
                     NavigationLink("通行密钥") { PasskeyView(repository: model.repository) }
                 }
+                NavigationLink("隐私与提醒") { SystemSettings(model: model) }
                 NavigationLink("登录设备") { DevicesView(repository: model.repository) }
                 NavigationLink("意见反馈") { FeedbackView(repository: model.repository) }
                 Button("退出登录", role: .destructive) { model.logout() }

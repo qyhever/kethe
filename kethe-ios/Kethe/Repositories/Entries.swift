@@ -75,8 +75,13 @@ extension Repository {
 }
 
 enum EntryError: LocalizedError {
-    case readOnly
-    var errorDescription: String? { "该流水或账本只允许查看。" }
+    case readOnly, ledgerChanged
+    var errorDescription: String? {
+        switch self {
+        case .readOnly: "该流水或账本只允许查看。"
+        case .ledgerChanged: "账本名称已更改，请刷新后重新选择账本。"
+        }
+    }
 
     static func needsCheck(_ error: Error) -> Bool {
         switch error {

@@ -65,13 +65,28 @@ final class EntryEditorModel {
         } catch { self.error = error.localizedDescription }
     }
 
-    func save(model: AppModel, ledger: Ledger, original: Entry?) async -> Bool {
+    func save(model: AppModel, ledger: Ledger, original: Entry?, quick: Bool = false) async -> Bool {
         guard !busy, pending == nil, model.selected == ledger, valid,
               let body = EntryBody(draft) else { return false }
         busy = true
         error = nil
         defer { busy = false }
-        do { try await model.requireWritable(ledger) }
+        do {
+            try await model.requireWritable(ledger, keepSelection: quick)
+            if quick {
+                let accounts = try await model.repository.accounts()
+                let ids = draft.kind == .transfer ? [draft.accountId, draft.targetAccountId] : [draft.accountId]
+                guard model.screen == .home, model.selected == ledger,
+                      model.privacy.active, !model.privacy.locked else { throw EntryError.readOnly }
+                guard ids.allSatisfy({ id in
+                    let name = options?.accounts.first { $0.id == id }?.name
+                    return accounts.contains { $0.id == id && $0.isEnabled && $0.currency == "CNY" && $0.name == name }
+                }) else {
+                    error = "账户已变更或不可用，请重新打开记账表单。"
+                    return false
+                }
+            }
+        }
         catch {
             self.error = error.localizedDescription
             return false

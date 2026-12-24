@@ -4,6 +4,8 @@ struct EntryEditor: View {
     let model: AppModel
     let ledger: Ledger
     let original: Entry?
+    var quick = false
+    @State private var confirming = false
     @State private var editor = EntryEditorModel()
     @Environment(\.dismiss) private var dismiss
 
@@ -32,7 +34,8 @@ struct EntryEditor: View {
                 if editor.busy {
                     ProgressView()
                 } else if editor.pending == nil {
-                    Button("保存") {
+                    Button(quick ? "核对" : "保存") {
+                        if quick { confirming = true; return }
                         Task {
                             if await editor.save(model: model, ledger: ledger, original: original) { dismiss() }
                         }
@@ -41,7 +44,28 @@ struct EntryEditor: View {
                 }
             }
         }
+        .alert("确认记账", isPresented: $confirming) {
+            Button("取消", role: .cancel) {}
+            Button("确认保存") {
+                Task {
+                    if await editor.save(model: model, ledger: ledger, original: original, quick: true) {
+                        dismiss()
+                    }
+                }
+            }
+        } message: {
+            Text(confirmation)
+        }
         .task { await load() }
+    }
+
+    private var confirmation: String {
+        let draft = editor.draft
+        func name(_ id: String) -> String {
+            editor.options?.accounts.first { $0.id == id }?.name ?? "账户不可用"
+        }
+        let target = draft.kind == .transfer ? " → \(name(draft.targetAccountId))" : ""
+        return "\(ledger.name)\n\(name(draft.accountId))\(target)\n\(draft.kind.title) ¥\(draft.amount)"
     }
 
     private func load() async {

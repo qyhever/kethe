@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>WidgetGroup</key>
+    <string>$(WIDGET_GROUP)</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>使用面容 ID 解锁 Kethe 和更改应用锁设置。</string>
+    <key>CFBundleURLTypes</key>
+    <array><dict><key>CFBundleURLSchemes</key><array><string>$(RECORD_SCHEME)</string></array></dict></array>
     <key>PasskeyRPID</key>
     <string>$(PASSKEY_RP_ID)</string>
     <key>APIBaseURL</key>

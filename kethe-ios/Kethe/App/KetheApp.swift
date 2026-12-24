@@ -2,11 +2,16 @@ import SwiftUI
 
 @main
 struct KetheApp: App {
+    @Environment(\.scenePhase) private var phase
+    @State private var quick = false
     @State private var model: AppModel
 
     init() {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-KetheUITesting") {
+            if ProcessInfo.processInfo.arguments.contains("-QuickEntry") {
+                QuickEntryRequest.shared.pending = true
+            }
             let api = API(baseURL: URL(string: "https://fixture.example.org")!, transport: RecordingFixture())
             _model = State(initialValue: AppModel(repository: Repository(api: api, store: FixtureStore())))
             return
@@ -37,6 +42,24 @@ struct KetheApp: App {
             }
             .id(model.screen == .home)
             .tint(Theme.action)
+            .accessibilityHidden(model.privacy.locked || !model.privacy.active)
+            .allowsHitTesting(!model.privacy.locked && model.privacy.active)
+            .onChange(of: phase, initial: true) { _, value in model.privacy.update(value) }
+            .onOpenURL { url in
+                if url.absoluteString == WidgetSummary.recordURL.absoluteString { QuickEntryRequest.shared.pending = true }
+            }
+            .onChange(of: model.screen) { _, screen in
+                if screen != .home { quick = false }
+            }
+            .onChange(of: QuickEntryRequest.shared.pending && model.privacy.active &&
+                      !model.privacy.locked && model.screen != .starting, initial: true) { _, ready in
+                guard ready else { return }
+                QuickEntryRequest.shared.pending = false
+                quick = model.screen == .home
+            }
+            .sheet(isPresented: $quick) {
+                if model.screen == .home { QuickEntryView(model: model) }
+            }
             .task {
                 if model.screen == .starting { await model.restore() }
             }

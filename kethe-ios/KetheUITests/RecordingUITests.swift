@@ -2,6 +2,36 @@ import XCTest
 
 final class RecordingUITests: XCTestCase {
     @MainActor
+    func testQuickEntryRequiresConfirmation() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-QuickEntry", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+
+        func tap(_ label: String) {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+            button.tap()
+        }
+
+        tap("quick.ledger.1")
+        tap("amount.8")
+        tap("entry.category")
+        tap("测试餐饮")
+        tap("核对")
+        let alert = app.alerts["确认记账"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        for value in ["测试账本", "现金", "¥8"] {
+            XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", value))
+                .firstMatch.exists)
+        }
+        alert.buttons["取消"].tap()
+        tap("取消")
+        XCTAssertTrue(app.staticTexts["还没有流水"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["recent.9"].exists)
+    }
+
+    @MainActor
     func testCreateEditAndDeleteExpense() {
         continueAfterFailure = false
         let app = XCUIApplication()

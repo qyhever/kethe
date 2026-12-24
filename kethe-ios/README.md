@@ -1,6 +1,13 @@
-# Kethe iOS v1.0 开发版
+# Kethe iOS v1.1 开发版
 
 Swift 6、SwiftUI、iOS 17+，使用 Xcode 16 的同步目录。打开 `Kethe.xcodeproj`，App 目标为 `Kethe`，Swift Testing 目标为 `KetheTests`。当前只使用系统框架，无第三方依赖。
+
+## 快速记账与隐私
+
+- 为 Kethe 和 KetheWidget 选择同一开发团队，扩展的 Bundle ID 保持为主应用 ID 加 `.widget`。两个目标均需启用 App Groups，注册项目级 `WIDGET_GROUP` 对应的组。Debug 默认使用 `group.com.kethe.ios.debug`，Release 使用 `group.com.kethe.ios`。
+- 桌面和锁屏小组件通过 `kethe-debug://record`（Release 为 `kethe://record`）进入应用。Siri、快捷指令和操作按钮可使用“记一笔”快捷指令。入口仅打开表单，需登录、解锁、选择账本并核对后确认。选择账本会同步切换首页账本。
+- 在个人页的“隐私与提醒”配置设备级应用锁、桌面金额和每日提醒。金额默认隐藏，主动开启后共享本月收入、支出与更新时间，切换账本或退出时清除旧快照。WidgetKit 的刷新时间由系统调度。提醒按设备当地时间重复，不包含账务信息，退出后仍按设备设置提醒。
+- 真机回归需覆盖后台遮挡（含弹窗）、验证取消、冷启动、归档账本、停用账户、切换用户、跨月快照和关闭提醒。Windows 上未进行 Apple 平台构建和运行验证。
 
 ## 接口配置
 
