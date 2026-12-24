@@ -5,12 +5,23 @@ final class Repository {
     let api: API
     private let store: any TokenStore
     private var tokens: Tokens?
+    let offline: OfflineStore
+    var owner: String? { tokens?.offlineOwner }
+
+    func bind(_ key: String) throws {
+        guard var pair = tokens else { throw APIError.expired }
+        guard pair.offlineOwner != key else { return }
+        pair.offlineOwner = key
+        try store.save(pair)
+        tokens = pair
+    }
     private var refreshTask: Task<Void, Error>?
     private var revision = 0
     private(set) var session = UUID()
     var onExpired: ((String) -> Void)?
 
-    init(api: API, store: any TokenStore) {
+    init(api: API, store: any TokenStore, offline: OfflineStore = OfflineStore(memoryOnly: false)) {
+        self.offline = offline
         self.api = api
         self.store = store
     }
@@ -29,9 +40,10 @@ final class Repository {
         let origin = session
         let pair: Tokens = try await api.request(path, body: body)
         guard session == origin else { throw CancellationError() }
-        try store.save(pair)
+        let fresh = Tokens(accessToken: pair.accessToken, refreshToken: pair.refreshToken)
+        try store.save(fresh)
         session = UUID()
-        tokens = pair
+        tokens = fresh
     }
 
     func logout() throws {
@@ -105,8 +117,9 @@ final class Repository {
             defer { if session == origin { refreshTask = nil } }
             do {
                 let body = RefreshBody(refreshToken: old.refreshToken)
-                let next: Tokens = try await api.request("auth/refresh", body: JSONEncoder().encode(body))
+                var next: Tokens = try await api.request("auth/refresh", body: JSONEncoder().encode(body))
                 guard session == origin else { throw CancellationError() }
+                next.offlineOwner = owner
                 try store.save(next)
                 tokens = next
                 revision += 1

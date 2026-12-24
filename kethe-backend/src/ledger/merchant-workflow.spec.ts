@@ -105,13 +105,29 @@ describe('商家关联流水保存与响应', () => {
       currency: 'CNY',
       transactionTime: '2026-10-26T04:00:00Z',
     }
-    expect(
-      await service.createTransaction(42, { ...dto, merchantId: merchant.id }),
-    ).toMatchObject({
+    const request = {
+      ...dto,
+      merchantId: merchant.id,
+      clientRequestId: '12adf533-2e96-4872-8921-b97ae9ba2946',
+    }
+    expect(await service.createTransaction(42, request)).toMatchObject({
+      id: '100',
+    })
+    expect(await service.createTransaction(42, request)).toMatchObject({
       merchantId: merchant.id,
       merchantName: '超市',
       merchantIconKey: 'store',
     })
+    expect(transactions.findOne).toHaveBeenCalledWith({
+      where: {
+        userId: 42,
+        ledgerId: '1',
+        clientRequestId: request.clientRequestId,
+      },
+      withDeleted: true,
+    })
+    expect(transactions.save).toHaveBeenCalledTimes(1)
+    expect(accounts.save).toHaveBeenCalledTimes(1)
     expect(account.currentBalance).toBe('9500')
     expect(await service.updateTransaction(42, '100', dto)).toMatchObject({
       merchantId: merchant.id,
@@ -135,6 +151,12 @@ describe('商家关联流水保存与响应', () => {
         categoryId: '2',
       }),
     ).toMatchObject({ merchantId: null })
+    transactions.findOne.mockImplementationOnce(() =>
+      Promise.resolve({ ...saved, deletedAt: new Date() }),
+    )
+    await expect(service.createTransaction(42, request)).rejects.toThrow(
+      '该流水已删除',
+    )
     expect(account.currentBalance).toBe('10500')
   })
 })

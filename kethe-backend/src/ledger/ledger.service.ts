@@ -607,8 +607,24 @@ export class LedgerService {
         requestedLedgerId,
         true,
       )
-      ensureWritableLedger(ledger)
       const ledgerId = String(ledger.id)
+      if (dto.clientRequestId) {
+        // resolveLedger holds the write lock until both balances and entry commit.
+        const existing = await manager.getRepository(Transaction).findOne({
+          where: { userId, ledgerId, clientRequestId: dto.clientRequestId },
+          withDeleted: true,
+        })
+        if (existing) {
+          if (existing.deletedAt) throw new ConflictException('该流水已删除')
+          return this.getTransactionWithManager(
+            manager,
+            userId,
+            existing.id,
+            ledgerId,
+          )
+        }
+      }
+      ensureWritableLedger(ledger)
       const accountIds = [dto.accountId, dto.targetAccountId].filter(
         (id): id is string => !!id,
       )
@@ -634,6 +650,7 @@ export class LedgerService {
         dto,
       )
       const entity = manager.getRepository(Transaction).create({
+        clientRequestId: dto.clientRequestId ?? null,
         merchantId,
         expenseProjectId,
         memberId,

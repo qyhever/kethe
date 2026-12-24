@@ -54,6 +54,11 @@ struct HomeView: View {
                     }
                 }
 
+                if let date = model.cachedAt {
+                    Text("只读缓存 · 更新于 \(date.formatted())，未计入待提交流水")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                SyncStatus(model: model)
                 switch model.dashboard {
                 case .loading:
                     LoadingView()
@@ -138,12 +143,45 @@ struct HomeView: View {
             }
         }
         .onChange(of: model.selected) { _, _ in route = nil }
+        .task(id: model.selected?.id) {
+            if let ledger = model.selected { await model.prepareOfflineOptions(for: ledger) }
+        }
         .refreshable { await model.reload() }
     }
 
     private func summaryRow(_ title: String, _ value: Money) -> some View {
         LabeledContent(title) {
             AmountText(value: value).font(Theme.amount)
+        }
+    }
+}
+
+private struct SyncStatus: View {
+    let model: AppModel
+
+    var body: some View {
+        if let warning = model.outbox.warning { Text(warning).foregroundStyle(.red) }
+        let others = model.outbox.items.filter { $0.receipt == nil && $0.ledger.id != model.selected?.id }
+        if !others.isEmpty {
+            Text("其他账本有 \(others.count) 笔未同步，请切换账本查看。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        ForEach(model.outbox.items.filter { $0.ledger.id == model.selected?.id }) { item in
+            VStack(alignment: .leading, spacing: 6) {
+                if let entry = item.receipt {
+                    Text("已同步 · 服务端流水 #\(entry.id)")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("\(item.issue == nil ? "待提交" : "需处理") · \(item.body.transactionType.title) ¥\(item.amount)")
+                    Text("\(item.ledger.name) · \(item.body.transactionTime)")
+                    if let remark = item.body.remark { Text(remark) }
+                    if let issue = item.issue {
+                        Text(issue + " 请恢复原账本或相关资料后重试。").foregroundStyle(.red)
+                    }
+                    Button("重试同步") { Task { await model.outbox.sync(model, only: item.id) } }
+                }
+            }
+            .font(.footnote)
         }
     }
 }

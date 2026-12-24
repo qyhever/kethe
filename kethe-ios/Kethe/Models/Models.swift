@@ -14,6 +14,7 @@ struct RefreshBody: Encodable {
 }
 
 struct Tokens: Codable, Equatable {
+    var offlineOwner: String?
     let accessToken: String
     let refreshToken: String
 }
@@ -24,14 +25,14 @@ struct CurrentUser: Decodable {
     let isSystemDefault: Bool?
 }
 
-struct Ledger: Decodable, Identifiable, Equatable {
+struct Ledger: Codable, Identifiable, Equatable {
     let id: String
     let name: String
     let isDefault: Bool
     let isArchived: Bool
 }
 
-struct Money: Decodable, Equatable {
+struct Money: Codable, Equatable {
     let yuan: Decimal
 
     init(from decoder: Decoder) throws {
@@ -45,15 +46,20 @@ struct Money: Decodable, Equatable {
         }
         yuan = cents / 100
     }
+
+    func encode(to encoder: Encoder) throws {
+        var value = encoder.singleValueContainer()
+        try value.encode(NSDecimalNumber(decimal: yuan * 100).stringValue)
+    }
 }
 
-struct Summary: Decodable, Equatable {
+struct Summary: Codable, Equatable {
     let income: Money
     let expense: Money
     let balance: Money
 }
 
-struct Overview: Decodable, Equatable {
+struct Overview: Codable, Equatable {
     let month: Summary
     let today: Summary
     let week: Summary

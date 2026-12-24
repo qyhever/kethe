@@ -470,6 +470,8 @@ CREATE TABLE merchants (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE transactions (
+    clientRequestId CHAR(36) NULL,
+    UNIQUE KEY uk_transactions_request (userId, ledgerId, clientRequestId),
     ledgerId BIGINT UNSIGNED NOT NULL,
     KEY idx_transactions_user_ledger_time (userId, ledgerId, deletedAt, transactionTime DESC, id DESC),
     CONSTRAINT fk_transactions_ledger FOREIGN KEY (userId, ledgerId) REFERENCES ledgers(userId, id),

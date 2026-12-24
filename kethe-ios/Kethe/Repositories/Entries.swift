@@ -52,7 +52,10 @@ extension Repository {
         return try await authorized("categories", ledgerID: ledger.id, body: JSONEncoder().encode(body))
     }
 
-    func save(_ body: EntryBody, original: Entry?, ledger: Ledger) async throws {
+    @discardableResult
+    func save(_ body: EntryBody, original: Entry?, ledger: Ledger) async throws -> Entry {
+        var body = body
+        if original == nil && body.clientRequestId == nil { body.clientRequestId = UUID() }
         try checkWritable(original, ledger: ledger)
         let path = original.map { "transactions/\($0.id)" } ?? "transactions"
         let result: Entry = try await authorized(path, ledgerID: ledger.id,
@@ -60,6 +63,7 @@ extension Repository {
         guard result.ledgerId == ledger.id, original == nil || result.id == original?.id else {
             throw APIError.invalidResponse
         }
+        return result
     }
 
     func delete(_ item: Entry, ledger: Ledger) async throws {

@@ -23,6 +23,9 @@ export class Transaction {
   @PrimaryGeneratedColumn({ type: 'bigint', unsigned: true })
   id!: string
 
+  @Column({ type: 'char', length: 36, nullable: true, select: false })
+  clientRequestId!: string | null
+
   @Column({ type: 'bigint', unsigned: true, nullable: true })
   expenseProjectId!: string | null
 

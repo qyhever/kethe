@@ -8,6 +8,7 @@ import {
   IsIn,
   IsInt,
   IsOptional,
+  IsUUID,
   IsString,
   Length,
   Matches,
@@ -289,6 +290,10 @@ export class UpdateAccountDto {
 }
 
 export class CreateTransactionDto {
+  @IsOptional()
+  @IsUUID('4')
+  clientRequestId?: string
+
   @IsOptional()
   @Matches(ID_PATTERN)
   merchantId?: string | null

@@ -17,6 +17,13 @@ private actor StubServer: Transport {
     private var archivedB = false
     func archiveB() { archivedB = true }
     private(set) var writes = 0
+    private(set) var requestIDs: [UUID] = []
+    private var disconnected = false
+    private var categoryDisabled = false
+    func disableCategory() { categoryDisabled = true }
+
+    func disconnect() { disconnected = true }
+    func reconnect() { disconnected = false }
     private(set) var checks = 0
     private(set) var rotations = 0
     private(set) var requested: [String] = []
@@ -41,6 +48,7 @@ private actor StubServer: Transport {
     }
 
     func send(_ request: URLRequest) async throws -> (Data, Int) {
+        if disconnected { throw URLError(.notConnectedToInternet) }
         let url = try #require(request.url)
         let auth = request.value(forHTTPHeaderField: "Authorization")
         let unauthorized = (Data(#"{"success":false,"data":null,"message":"令牌失效"}"#.utf8), 401)
@@ -169,8 +177,19 @@ private actor StubServer: Transport {
         case "/api/transactions":
             #expect(request.httpMethod == "POST")
             #expect(url.query == "ledgerId=1")
+            let data = try #require(request.httpBody)
+            let body = try JSONDecoder().decode(EntryBody.self, from: data)
+            requestIDs.append(try #require(body.clientRequestId))
             writes += 1
-            throw URLError(.timedOut)
+            if categoryDisabled {
+                return (Data(#"{"success":false,"data":null,"message":"分类已停用"}"#.utf8), 200)
+            }
+            if writes == 1 { throw URLError(.timedOut) }
+            return success("""
+                {"id":"9","ledgerId":"1","amount":"3520","transactionType":1,
+                 "accountId":"4","accountName":"现金","categoryId":"8","timePrecision":2,
+                 "transactionTime":"2026-12-23T16:00:00.000Z"}
+                """)
         case "/api/transactions/query":
             #expect(request.httpMethod == "POST")
             #expect(url.query == "ledgerId=1")
@@ -204,9 +223,9 @@ struct SessionTests {
     private let suite = "KetheTests." + UUID().uuidString
     private var defaults: UserDefaults { UserDefaults(suiteName: suite)! }
 
-    private func repository(_ server: StubServer) -> Repository {
+    private func repository(_ server: StubServer, offline: OfflineStore = OfflineStore(memoryOnly: true)) -> Repository {
         let api = API(baseURL: URL(string: "https://example.com/api")!, transport: server)
-        return Repository(api: api, store: store)
+        return Repository(api: api, store: store, offline: offline)
     }
 
     @Test func reportAndDownloadShareAuthenticationAndScope() async throws {
@@ -361,7 +380,7 @@ struct SessionTests {
         try await repo.delete(item, ledger: ledger)
     }
 
-    @Test func lostResponseRequiresLookupBeforeManualRetry() async throws {
+    @Test func lostResponseReusesRequestAfterOfflineRestore() async throws {
         defer { defaults.removePersistentDomain(forName: suite) }
         let server = StubServer(.normal)
         let repo = repository(server)
@@ -374,23 +393,74 @@ struct SessionTests {
         editor.draft.amount = "35.20"
         editor.draft.categoryId = "8"
         let saved = await editor.save(model: model, ledger: ledger, original: nil)
-        #expect(!saved)
-        #expect(editor.pending != nil)
-        #expect(editor.candidates?.isEmpty == true)
-        #expect(editor.draft.amount == "35.20")
-        _ = await editor.save(model: model, ledger: ledger, original: nil)
+        #expect(saved)
+        let first = try #require(model.outbox.items.first)
+        #expect(first.receipt == nil)
+        await server.disconnect()
+        let restarted = repository(server, offline: repo.offline)
+        let restored = AppModel(repository: restarted, defaults: defaults)
+        await restored.restore()
+        #expect(restored.selected == ledger)
+        #expect(restored.cachedAt != nil)
+        #expect(restored.outbox.items.first?.id == first.id)
+        let offline = EntryEditorModel()
+        await offline.load(restarted, ledger: ledger, original: nil)
+        #expect(offline.cachedAt != nil)
+        offline.draft.amount = "12"
+        offline.draft.categoryId = "8"
+        let queued = await offline.save(model: restored, ledger: ledger, original: nil)
+        #expect(queued)
+        #expect(restored.outbox.items.count == 2)
+        await server.reconnect()
+        await restored.outbox.sync(restored, only: first.id)
+        let ids = await server.requestIDs
+        #expect(ids == [first.id, first.id])
+        #expect(restored.outbox.items.first?.receipt?.id == "9")
+        restored.logout()
+        #expect(restored.outbox.items.isEmpty)
+        await restored.login(email: "second@example.com", password: "sample")
+        #expect(restored.outbox.items.isEmpty)
+        await restored.outbox.sync(restored)
         let writes = await server.writes
-        let checks = await server.checks
-        #expect(writes == 1)
-        #expect(checks == 1)
-        editor.resumeEditing()
-        #expect(editor.pending == nil)
-        let archived = try #require(model.archived.first)
-        await model.select(archived)
+        #expect(writes == 2)
+        let archived = try #require(restored.archived.first)
+        await restored.select(archived)
         let readOnly = EntryEditorModel()
-        await readOnly.load(repo, ledger: archived, original: nil)
+        await readOnly.load(restarted, ledger: archived, original: nil)
         #expect(readOnly.options == nil)
         #expect(readOnly.error != nil)
+    }
+
+    @Test func twoOfflineDraftsSurviveRestartAndValidationFailure() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let server = StubServer(.normal)
+        let repo = repository(server)
+        store.pair = Tokens(accessToken: "old", refreshToken: "original")
+        let model = AppModel(repository: repo, defaults: defaults)
+        await model.restore()
+        let ledger = try #require(model.selected)
+        await model.prepareOfflineOptions(for: ledger)
+        await server.disconnect()
+        for amount in ["12.30", "12.30"] {
+            let editor = EntryEditorModel()
+            await editor.load(repo, ledger: ledger, original: nil)
+            editor.draft.amount = amount
+            editor.draft.categoryId = "8"
+            let saved = await editor.save(model: model, ledger: ledger, original: nil)
+            #expect(saved)
+        }
+        let restarted = repository(server, offline: repo.offline)
+        let restored = AppModel(repository: restarted, defaults: defaults)
+        await restored.restore()
+        let ids = restored.outbox.items.map(\.id)
+        #expect(Set(ids).count == 2)
+        await server.reconnect()
+        await server.disableCategory()
+        await restored.outbox.sync(restored)
+        await restored.outbox.sync(restored)
+        let sent = await server.requestIDs
+        #expect(sent == ids)
+        #expect(restored.outbox.items.map(\.issue) == ["分类已停用", "分类已停用"])
     }
 
     @Test func transferCreateUpdateDeleteUseOriginalLedger() async throws {

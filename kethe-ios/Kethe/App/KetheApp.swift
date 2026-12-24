@@ -13,7 +13,8 @@ struct KetheApp: App {
                 QuickEntryRequest.shared.pending = true
             }
             let api = API(baseURL: URL(string: "https://fixture.example.org")!, transport: RecordingFixture())
-            _model = State(initialValue: AppModel(repository: Repository(api: api, store: FixtureStore())))
+            let repo = Repository(api: api, store: FixtureStore(), offline: OfflineStore(memoryOnly: true))
+            _model = State(initialValue: AppModel(repository: repo))
             return
         }
         #endif
@@ -59,6 +60,14 @@ struct KetheApp: App {
             }
             .sheet(isPresented: $quick) {
                 if model.screen == .home { QuickEntryView(model: model) }
+            }
+            .task(id: model.screen == .home && model.privacy.active && !model.privacy.locked) {
+                while model.screen == .home && model.privacy.active && !model.privacy.locked && !Task.isCancelled {
+                    await model.outbox.sync(model)
+                    await model.refreshCachedOverview()
+                    do { try await Task.sleep(for: .seconds(20)) }
+                    catch { return }
+                }
             }
             .task {
                 if model.screen == .starting { await model.restore() }

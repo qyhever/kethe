@@ -19,7 +19,7 @@ final class AppModel {
     }
 
     private func publishWidget() {
-        if showAmounts, !privacy.enabled, screen == .home, case .ready(let overview) = dashboard {
+        if cachedAt == nil, showAmounts, !privacy.enabled, screen == .home, case .ready(let overview) = dashboard {
             WidgetSummary.current = WidgetSummary(date: Date(), income: "¥" + overview.month.income.input,
                                                   expense: "¥" + overview.month.expense.input)
         } else {
@@ -35,10 +35,62 @@ final class AppModel {
 
     let privacy = Privacy()
     let repository: Repository
+    let outbox = Outbox()
+    private(set) var cachedAt: Date?
+
+    private func restoreOffline() -> Bool {
+        guard let key = repository.owner,
+              let (all, updated) = try? repository.offline.read([Ledger].self, key: key + ".ledgers"),
+              !all.isEmpty else { return false }
+        preferenceKey = key
+        ledgers = all.filter { !$0.isArchived }
+        archived = all.filter(\.isArchived)
+        selected = all.first { $0.id == defaults.string(forKey: key) } ?? ledgers.first ?? archived.first
+        outbox.open(repository)
+        screen = .home
+        balances = []
+        balanceError = nil
+        cachedAt = updated
+        if let selected { showCache(key, selected) }
+        return true
+    }
+
+    private func showCache(_ key: String, _ ledger: Ledger) {
+        if let (summary, updated) = try? repository.offline.read(Overview.self, key: key + ".overview." + ledger.id) {
+            cachedAt = updated
+            dashboard = .ready(summary)
+        } else {
+            dashboard = .failed("无法连接服务，暂无该账本概览缓存。")
+        }
+    }
     private(set) var archived: [Ledger] = []
     private(set) var changes = UUID()
     private(set) var balances: [Account] = []
     private(set) var balanceError: String?
+
+    func refreshCachedOverview() async {
+        guard cachedAt != nil, let ledger = selected, let key = preferenceKey else { return }
+        let origin = requestID
+        guard let summary = try? await repository.overview(ledgerID: ledger.id),
+              origin == requestID, !Task.isCancelled,
+              summary.recent.list.allSatisfy({ $0.ledgerId == ledger.id }) else { return }
+        cachedAt = nil
+        try? repository.offline.write(summary, key: key + ".overview." + ledger.id)
+        dashboard = .ready(summary)
+        await refreshBalances()
+        await prepareOfflineOptions(for: ledger)
+    }
+
+    func prepareOfflineOptions(for ledger: Ledger) async {
+        guard !ledger.isArchived, let key = preferenceKey, selected == ledger else { return }
+        let session = repository.session
+        let cacheKey = key + ".options." + ledger.id
+        if let (_, updated) = try? repository.offline.read(EntryOptions.self, key: cacheKey),
+           updated.timeIntervalSinceNow > -3600 { return }
+        guard let options = try? await repository.options(ledger),
+              session == repository.session, key == preferenceKey, !Task.isCancelled else { return }
+        try? repository.offline.write(options, key: cacheKey)
+    }
 
     func entriesChanged(in ledger: Ledger) async {
         guard selected == ledger else { return }
@@ -112,6 +164,8 @@ final class AppModel {
         requestID = UUID()
         QuickEntryRequest.shared.pending = false
         showAmounts = false
+        outbox.close()
+        cachedAt = nil
         preferenceKey = nil
         selected = nil
         ledgers = []
@@ -134,7 +188,10 @@ final class AppModel {
             let available = all.filter { !$0.isArchived }
             guard requestID == id else { return }
             let key = "\(repository.api.baseURL.absoluteString).ledger.\(user.id)"
+            try repository.bind(key)
             preferenceKey = key
+            outbox.open(repository)
+            try? repository.offline.write(all, key: key + ".ledgers")
             showAmounts = !privacy.enabled && defaults.bool(forKey: key + ".widget")
             ledgers = available
             archived = all.filter(\.isArchived)
@@ -151,6 +208,7 @@ final class AppModel {
             await select(ledger)
         } catch {
             guard requestID == id else { return }
+            if error is URLError, restoreOffline() { return }
             if screen == .home { dashboard = .failed(error.localizedDescription) }
             else { screen = .failed(error.localizedDescription) }
         }
@@ -177,6 +235,7 @@ final class AppModel {
         else { all.append(updated) }
         ledgers = all.filter { !$0.isArchived }
         archived = all.filter(\.isArchived)
+        if let key = preferenceKey { try? repository.offline.write(all, key: key + ".ledgers") }
         let target = created ? updated : (selected?.id == updated.id ? updated : selected)
         if let target, target.isArchived && target.id == updated.id {
             if let fallback = ledgers.first(where: \.isDefault) ?? ledgers.first {
@@ -192,6 +251,7 @@ final class AppModel {
         let id = UUID()
         requestID = id
         selected = ledger
+        cachedAt = nil
         if !ledger.isArchived { defaults.set(ledger.id, forKey: key) }
         balances = []
         balanceError = nil
@@ -203,10 +263,12 @@ final class AppModel {
             guard summary.recent.list.allSatisfy({ $0.ledgerId == ledger.id }) else {
                 throw APIError.invalidResponse
             }
+            try? repository.offline.write(summary, key: key + ".overview." + ledger.id)
             dashboard = .ready(summary)
         } catch {
             guard requestID == id else { return }
-            dashboard = .failed(error.localizedDescription)
+            if error is URLError { showCache(key, ledger) }
+            else { dashboard = .failed(error.localizedDescription) }
         }
         await balancesRefresh
     }

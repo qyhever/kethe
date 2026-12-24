@@ -15,6 +15,12 @@ struct EntryEditor: View {
                 verification
             } else if let options = editor.options {
                 if let error = editor.error { Text(error).foregroundStyle(.red) }
+                if quick && editor.cachedAt != nil {
+                    Text("快捷记账需要联网核对账户，请使用首页记一笔保存离线收支。")
+                } else if let date = editor.cachedAt {
+                    Text("离线 · 仅可新增收支，联网后自动提交。选项更新于 \(date.formatted())")
+                        .font(.footnote)
+                }
                 fields(options)
             } else if let error = editor.error {
                 RetryView(message: error) { Task { await load() } }
@@ -40,7 +46,7 @@ struct EntryEditor: View {
                             if await editor.save(model: model, ledger: ledger, original: original) { dismiss() }
                         }
                     }
-                    .disabled(!editor.valid)
+                    .disabled(!editor.valid || (quick && editor.cachedAt != nil))
                 }
             }
         }
@@ -82,7 +88,7 @@ struct EntryEditor: View {
             })) {
                 Text("支出").tag(EntryKind.expense)
                 Text("收入").tag(EntryKind.income)
-                Text("转账").tag(EntryKind.transfer)
+                if editor.cachedAt == nil { Text("转账").tag(EntryKind.transfer) }
             }
             .pickerStyle(.segmented)
             AmountPad(amount: $editor.draft.amount)
@@ -167,7 +173,7 @@ struct EntryEditor: View {
             Button(account ? "创建现金账户（初始余额为零）" : "创建\(editor.draft.kind.title)分类") {
                 Task { await editor.create(account: account, model: model, ledger: ledger) }
             }
-            .disabled(!(1...(account ? 50 : 12)).contains(name.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count))
+            .disabled(editor.cachedAt != nil || !(1...(account ? 50 : 12)).contains(name.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count))
         }
     }
 

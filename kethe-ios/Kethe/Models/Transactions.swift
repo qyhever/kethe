@@ -54,7 +54,7 @@ enum EntryKind: Int, Codable {
     }
 }
 
-struct Entry: Decodable, Identifiable, Equatable {
+struct Entry: Codable, Identifiable, Equatable {
     let id, ledgerId, accountId, accountName: String
     let transactionType: EntryKind
     let amount: Money
@@ -74,7 +74,7 @@ struct Entry: Decodable, Identifiable, Equatable {
     }
 }
 
-struct RecentEntries: Decodable, Equatable {
+struct RecentEntries: Codable, Equatable {
     let list: [Entry]
 }
 
@@ -129,17 +129,17 @@ struct EntryQuery: Encodable, Equatable {
     }
 }
 
-struct Account: Identifiable, Decodable {
+struct Account: Identifiable, Codable {
     let id, name, currency: String
     let currentBalance: Money
     let isEnabled: Bool
 }
 
-struct Choice: Identifiable, Decodable {
+struct Choice: Identifiable, Codable {
     let id, name: String
 }
 
-struct Category: Identifiable, Decodable {
+struct Category: Identifiable, Codable {
     let id, name: String
     let categoryType: EntryKind
     let isEnabled: Bool
@@ -153,7 +153,7 @@ struct Category: Identifiable, Decodable {
     }
 }
 
-struct EntryOptions {
+struct EntryOptions: Codable {
     var accounts: [Account]
     var categories: [Category]
     let members, merchants, projects: [Choice]
@@ -188,13 +188,14 @@ struct EntryDraft {
     }
 }
 
-struct EntryBody: Encodable {
+struct EntryBody: Codable, Equatable {
+    var clientRequestId: UUID?
     let transactionType: EntryKind
     let amount, accountId, transactionTime: String
     let categoryId, targetAccountId: String?
     let timePrecision: Int
     let remark, memberId, merchantId, expenseProjectId: String?
-    let currency = "CNY"
+    private(set) var currency = "CNY"
     var date: Date { LedgerTime.parse(transactionTime)! }
 
     init?(_ draft: EntryDraft) {
@@ -222,12 +223,13 @@ struct EntryBody: Encodable {
 
     // Missing keys preserve old associations on PATCH. Explicit null clears them.
     enum CodingKeys: CodingKey {
-        case transactionType, amount, accountId, targetAccountId, categoryId, currency, transactionTime, timePrecision
+        case clientRequestId, transactionType, amount, accountId, targetAccountId, categoryId, currency, transactionTime, timePrecision
         case remark, memberId, merchantId, expenseProjectId
     }
 
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encodeIfPresent(clientRequestId, forKey: .clientRequestId)
         try values.encode(transactionType, forKey: .transactionType)
         try values.encode(amount, forKey: .amount)
         try values.encode(accountId, forKey: .accountId)
