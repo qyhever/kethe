@@ -1,0 +1,154 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		000000000000000000000001 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				TargetAttributes = {
+					000000000000000000000002 = {CreatedOnToolsVersion = 16.0; };
+					000000000000000000000003 = {CreatedOnToolsVersion = 16.0; TestTargetID = 000000000000000000000002; };
+				};
+			};
+			buildConfigurationList = 000000000000000000000020;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ("zh-Hans", Base,);
+			mainGroup = 000000000000000000000004;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 000000000000000000000005;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (000000000000000000000002, 000000000000000000000003,);
+		};
+		000000000000000000000004 = {isa = PBXGroup; children = (000000000000000000000006, 000000000000000000000007, 000000000000000000000018, 000000000000000000000005,); sourceTree = "<group>"; };
+		000000000000000000000005 = {isa = PBXGroup; children = (000000000000000000000008, 000000000000000000000009,); name = Products; sourceTree = "<group>"; };
+		000000000000000000000006 = {isa = PBXFileSystemSynchronizedRootGroup; path = Kethe; sourceTree = "<group>"; };
+		000000000000000000000007 = {isa = PBXFileSystemSynchronizedRootGroup; path = KetheTests; sourceTree = "<group>"; };
+		000000000000000000000008 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Kethe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000009 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = KetheTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000018 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		000000000000000000000016 = {isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001; proxyType = 1; remoteGlobalIDString = 000000000000000000000002; remoteInfo = Kethe; };
+		000000000000000000000017 = {isa = PBXTargetDependency; target = 000000000000000000000002; targetProxy = 000000000000000000000016; };
+		000000000000000000000002 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000030;
+			buildPhases = (000000000000000000000010, 000000000000000000000011, 000000000000000000000012,);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (000000000000000000000006,);
+			name = Kethe;
+			productName = Kethe;
+			productReference = 000000000000000000000008;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000010 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000011 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000012 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000003 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000040;
+			buildPhases = (000000000000000000000013, 000000000000000000000014, 000000000000000000000015,);
+			buildRules = ();
+			dependencies = (000000000000000000000017,);
+			fileSystemSynchronizedGroups = (000000000000000000000007,);
+			name = KetheTests;
+			productName = KetheTests;
+			productReference = 000000000000000000000009;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		000000000000000000000013 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000014 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000015 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000020 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000021, 000000000000000000000022,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		000000000000000000000021 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 6.0;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_TESTABILITY = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		000000000000000000000022 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 6.0;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = Release;
+		};
+		000000000000000000000030 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000031, 000000000000000000000032,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		000000000000000000000031 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.kethe.ios.debug;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				API_BASE_URL = "https://test.kethe.invalid/kethe/api";
+			};
+			name = Debug;
+		};
+		000000000000000000000032 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.kethe.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				API_BASE_URL = "https://api.kethe.invalid/kethe/api";
+			};
+			name = Release;
+		};
+		000000000000000000000040 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000041, 000000000000000000000042,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		000000000000000000000041 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.kethe.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kethe.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kethe";
+			};
+			name = Debug;
+		};
+		000000000000000000000042 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.kethe.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kethe.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kethe";
+			};
+			name = Release;
+		};
+	};
+	rootObject = 000000000000000000000001;
+}

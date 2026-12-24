@@ -1,0 +1,82 @@
+import Foundation
+
+enum APIError: LocalizedError, Equatable {
+    case configuration, invalidResponse, storage, expired
+    case server(Int, String)
+
+    var errorDescription: String? {
+        switch self {
+        case .configuration: "请配置可访问的 HTTPS API 地址。"
+        case .invalidResponse: "服务返回的数据格式异常，请稍后重试。"
+        case .storage: "无法访问钥匙串，请解锁设备后重试。"
+        case .expired: "登录已失效，请重新登录。"
+        case .server(let status, let message):
+            message.isEmpty ? "请求失败（HTTP \(status)）" : message
+        }
+    }
+}
+
+private struct Envelope<Value: Decodable>: Decodable {
+    let success: Bool
+    let data: Value?
+    let message: String
+}
+
+struct EmptyResponse: Decodable {}
+
+protocol Transport: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, Int)
+}
+
+struct HTTPTransport: Transport {
+    private let session = URLSession(configuration: .ephemeral)
+
+    func send(_ request: URLRequest) async throws -> (Data, Int) {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
+        return (data, http.statusCode)
+    }
+}
+
+struct API: Sendable {
+    let baseURL: URL
+    let transport: any Transport
+
+    init(baseURL: URL, transport: any Transport = HTTPTransport()) {
+        self.baseURL = baseURL
+        self.transport = transport
+    }
+
+    func request<Value: Decodable & Sendable>(
+        _ path: String, token: String? = nil, ledgerID: String? = nil,
+        body: Data? = nil, as type: Value.Type = Value.self
+    ) async throws -> Value {
+        guard baseURL.scheme == "https", let host = baseURL.host,
+              !host.hasSuffix(".invalid") else { throw APIError.configuration }
+
+        var url = baseURL.appending(path: path)
+        if let ledgerID {
+            url.append(queryItems: [URLQueryItem(name: "ledgerId", value: ledgerID)])
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        if let token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+
+        let (bytes, status) = try await transport.send(request)
+        let envelope = try? JSONDecoder().decode(Envelope<Value>.self, from: bytes)
+        guard (200..<300).contains(status) else {
+            throw APIError.server(status, envelope?.message ?? "")
+        }
+        guard let envelope else { throw APIError.invalidResponse }
+        guard envelope.success else { throw APIError.server(status, envelope.message) }
+        if let value = envelope.data { return value }
+        if let empty = EmptyResponse() as? Value { return empty }
+        throw APIError.invalidResponse
+    }
+}
