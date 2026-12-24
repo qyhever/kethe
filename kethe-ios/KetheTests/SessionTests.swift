@@ -14,6 +14,8 @@ private actor StubServer: Transport {
     enum Mode { case normal, rotate, expired, loginError, unavailable }
     let mode: Mode
     private var user = 1
+    private(set) var writes = 0
+    private(set) var checks = 0
     private(set) var rotations = 0
     private(set) var requested: [String] = []
     private var pause: CheckedContinuation<Void, Never>?
@@ -74,6 +76,42 @@ private actor StubServer: Transport {
                  {"id":"1","name":"A","isDefault":true,"isArchived":false},
                  {"id":"3","name":"C","isDefault":false,"isArchived":true}]
                 """)
+        case "/api/accounts":
+            #expect(url.query == nil)
+            return success(#"[{"id":"4","name":"现金","isEnabled":true,"currentBalance":"6480","currency":"CNY"}]"#)
+        case "/api/categories":
+            return success(#"[{"id":"8","name":"餐饮","categoryType":1,"isEnabled":true}]"#)
+        case "/api/members", "/api/merchants", "/api/expense-projects":
+            return success("[]")
+        case "/api/transactions/9":
+            #expect(url.query == "ledgerId=1")
+            if request.httpMethod == "DELETE" {
+                #expect(request.httpBody == nil)
+                return success("null")
+            }
+            if request.httpMethod == "PATCH" {
+                let body = try #require(request.httpBody)
+                let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+                #expect(json["amount"] as? String == "3000")
+                #expect(json["memberId"] as? String == "10")
+            } else {
+                #expect(request.httpMethod == "GET")
+            }
+            return success("""
+                {"id":"9","ledgerId":"1","amount":"3000","transactionType":1,"memberId":"10",
+                 "accountId":"4","accountName":"现金","categoryId":"8","timePrecision":2,
+                 "transactionTime":"2026-12-23T16:00:00.000Z"}
+                """)
+        case "/api/transactions":
+            #expect(request.httpMethod == "POST")
+            #expect(url.query == "ledgerId=1")
+            writes += 1
+            throw URLError(.timedOut)
+        case "/api/transactions/query":
+            #expect(request.httpMethod == "POST")
+            #expect(url.query == "ledgerId=1")
+            checks += 1
+            return success(#"{"list":[],"total":0,"currentPage":1,"pageSize":30}"#)
         case "/api/dashboard/overview":
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
             let id = try #require(query?.first(where: { $0.name == "ledgerId" })?.value)
@@ -206,6 +244,55 @@ struct SessionTests {
             return
         }
         #expect(data.month.balance.yuan == Decimal(6480) / 100)
+    }
+
+    @Test func detailPatchAndDeleteUseOriginalLedger() async throws {
+        let repo = repository(StubServer(.normal))
+        store.pair = Tokens(accessToken: "old", refreshToken: "original")
+        _ = try repo.restore()
+        let ledger = Ledger(id: "1", name: "A", isDefault: true, isArchived: false)
+        let item = try await repo.entry("9", ledger: ledger)
+        let draft = try EntryDraft(item)
+        let body = try #require(EntryBody(draft))
+        try await repo.save(body, original: item, ledger: ledger)
+        let other = Ledger(id: "2", name: "B", isDefault: false, isArchived: false)
+        do {
+            try await repo.delete(item, ledger: other)
+            Issue.record("不应允许跨账本删除")
+        } catch EntryError.readOnly {}
+        try await repo.delete(item, ledger: ledger)
+    }
+
+    @Test func lostResponseRequiresLookupBeforeManualRetry() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let server = StubServer(.normal)
+        let repo = repository(server)
+        let model = AppModel(repository: repo, defaults: defaults)
+        store.pair = Tokens(accessToken: "old", refreshToken: "original")
+        await model.restore()
+        let ledger = try #require(model.selected)
+        let editor = EntryEditorModel()
+        await editor.load(repo, ledger: ledger, original: nil)
+        editor.draft.amount = "35.20"
+        editor.draft.categoryId = "8"
+        let saved = await editor.save(model: model, ledger: ledger, original: nil)
+        #expect(!saved)
+        #expect(editor.pending != nil)
+        #expect(editor.candidates?.isEmpty == true)
+        #expect(editor.draft.amount == "35.20")
+        _ = await editor.save(model: model, ledger: ledger, original: nil)
+        let writes = await server.writes
+        let checks = await server.checks
+        #expect(writes == 1)
+        #expect(checks == 1)
+        editor.resumeEditing()
+        #expect(editor.pending == nil)
+        let archived = try #require(model.archived.first)
+        await model.select(archived)
+        let readOnly = EntryEditorModel()
+        await readOnly.load(repo, ledger: archived, original: nil)
+        #expect(readOnly.options == nil)
+        #expect(readOnly.error != nil)
     }
 
     @Test func centsRemainExact() throws {

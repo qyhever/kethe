@@ -1,0 +1,66 @@
+import Foundation
+import Testing
+@testable import Kethe
+
+struct TransactionTests {
+    @Test func centsAndPrecision() throws {
+        #expect(Money.cents("100.00") == "10000")
+        #expect(Money.cents("35.2") == "3520")
+        #expect(Money.cents("0.01") == "1")
+        #expect(Money.cents("90071992547409.93") == "9007199254740993")
+        for input in ["", "-1", "0", "0.00", "1.", "1.005", "1e3", "1,23", " 5"] {
+            #expect(Money.cents(input) == nil)
+        }
+        let decoder = JSONDecoder()
+        let income = try decoder.decode(Money.self, from: Data(#""10000""#.utf8))
+        let expense = try decoder.decode(Money.self, from: Data(#""3520""#.utf8))
+        #expect(income.yuan - expense.yuan == Decimal(6480) / 100)
+        #expect(expense.input == "35.20")
+    }
+
+    @Test func monthUsesExclusiveShanghaiBoundary() throws {
+        let last = try #require(LedgerTime.parse("2024-02-29T15:59:59.999Z"))
+        let first = try #require(LedgerTime.parse("2024-02-29T16:00:00Z"))
+        let feb = EntryQuery(month: last, page: 2)
+        let march = EntryQuery(month: first, page: 1)
+        #expect(feb.currentPage == 2)
+        #expect(feb.startTime == "2024-01-31T16:00:00Z")
+        #expect(feb.endTime == march.startTime)
+        #expect(march.startTime == "2024-02-29T16:00:00Z")
+    }
+
+    @Test func editingKeepsLinksAndEncodesExplicitRemoval() throws {
+        let data = Data("""
+        {"id":"9","ledgerId":"7","accountId":"4","accountName":"现金","categoryId":"1",
+         "transactionType":1,"amount":"3520","transactionTime":"2026-12-31T16:00:00.000Z",
+         "timePrecision":2,"memberId":"3","merchantId":"5","expenseProjectId":"6","remark":"晚餐"}
+        """.utf8)
+        let entry = try JSONDecoder().decode(Entry.self, from: data)
+        var draft = try EntryDraft(entry)
+        draft.amount = "30.00"
+        let edited = try #require(EntryBody(draft))
+        #expect(edited.amount == "3000")
+        #expect(edited.memberId == "3")
+        #expect(edited.merchantId == "5")
+        #expect(edited.expenseProjectId == "6")
+        #expect(edited.transactionTime == entry.transactionTime)
+        #expect(edited.remark == "晚餐")
+        draft.memberId = nil
+        draft.kind = .income
+        draft.categoryId = "8"
+        draft.dateOnly = true
+        let changed = try #require(EntryBody(draft))
+        #expect(changed.transactionTime == "2027-01-01T04:00:00.000Z")
+        let bytes = try JSONEncoder().encode(changed)
+        let json = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        for key in ["merchantId", "memberId", "expenseProjectId"] {
+            #expect(json[key] is NSNull)
+        }
+        #expect(json["amount"] as? String == "3000")
+        #expect(json["currency"] as? String == "CNY")
+        let check = EntryQuery(checking: changed)
+        #expect(check.startTime == "2027-01-01T04:00:00Z")
+        #expect(check.endTime == "2027-01-01T04:01:00Z")
+        #expect(check.minAmount == check.maxAmount)
+    }
+}

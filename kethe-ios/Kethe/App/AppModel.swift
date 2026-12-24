@@ -13,7 +13,32 @@ final class AppModel {
     private(set) var signingIn = false
     private(set) var loginMessage: String?
 
-    private let repository: Repository
+    let repository: Repository
+    private(set) var archived: [Ledger] = []
+    private(set) var changes = UUID()
+    private(set) var balances: [Account] = []
+    private(set) var balanceError: String?
+
+    func entriesChanged(in ledger: Ledger) async {
+        guard selected == ledger else { return }
+        changes = UUID()
+        await select(ledger)
+    }
+
+    func refreshBalances() async {
+        let id = requestID
+        do {
+            let accounts = try await repository.accounts()
+            guard id == requestID else { return }
+            balances = accounts.filter { $0.isEnabled && $0.currency == "CNY" }
+            balanceError = nil
+        } catch {
+            guard id == requestID else { return }
+            balances = []
+            balanceError = error.localizedDescription
+        }
+    }
+
     private let defaults: UserDefaults
     private var preferenceKey: String?
     private var requestID = UUID()
@@ -63,6 +88,9 @@ final class AppModel {
         preferenceKey = nil
         selected = nil
         ledgers = []
+        archived = []
+        balances = []
+        balanceError = nil
         dashboard = .loading
         loginMessage = message
         screen = .login
@@ -75,15 +103,18 @@ final class AppModel {
         do {
             let user = try await repository.user()
             guard requestID == id else { return }
-            let available = try await repository.ledgers().filter { !$0.isArchived }
+            let all = try await repository.ledgers()
+            let available = all.filter { !$0.isArchived }
             guard requestID == id else { return }
             let key = "\(repository.api.baseURL.absoluteString).ledger.\(user.id)"
             preferenceKey = key
             ledgers = available
+            archived = all.filter(\.isArchived)
             screen = .home
             let saved = defaults.string(forKey: key)
-            guard let ledger = available.first(where: { $0.id == saved })
-                    ?? available.first(where: \.isDefault) ?? available.first else {
+            guard let ledger = all.first(where: { $0.id == selected?.id })
+                    ?? available.first(where: { $0.id == saved })
+                    ?? available.first(where: \.isDefault) ?? available.first ?? archived.first else {
                 selected = nil
                 dashboard = .empty
                 return
@@ -97,19 +128,26 @@ final class AppModel {
     }
 
     func select(_ ledger: Ledger) async {
-        guard let key = preferenceKey, ledgers.contains(ledger) else { return }
+        guard let key = preferenceKey, (ledgers + archived).contains(ledger) else { return }
         let id = UUID()
         requestID = id
         selected = ledger
-        defaults.set(ledger.id, forKey: key)
+        if !ledger.isArchived { defaults.set(ledger.id, forKey: key) }
+        balances = []
+        balanceError = nil
         dashboard = .loading
+        async let balancesRefresh: Void = refreshBalances()
         do {
             let summary = try await repository.overview(ledgerID: ledger.id)
             guard requestID == id else { return }
+            guard summary.recent.list.allSatisfy({ $0.ledgerId == ledger.id }) else {
+                throw APIError.invalidResponse
+            }
             dashboard = .ready(summary)
         } catch {
             guard requestID == id else { return }
             dashboard = .failed(error.localizedDescription)
         }
+        await balancesRefresh
     }
 }

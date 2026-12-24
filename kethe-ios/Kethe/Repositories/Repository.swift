@@ -57,19 +57,22 @@ final class Repository {
         }
     }
 
-    func user() async throws -> CurrentUser { try await get("user/me") }
-    func ledgers() async throws -> [Ledger] { try await get("ledgers") }
+    func user() async throws -> CurrentUser { try await authorized("user/me") }
+    func ledgers() async throws -> [Ledger] { try await authorized("ledgers") }
     func overview(ledgerID: String) async throws -> Overview {
-        try await get("dashboard/overview", ledgerID: ledgerID)
+        try await authorized("dashboard/overview", ledgerID: ledgerID)
     }
 
-    private func get<T: Decodable & Sendable>(_ path: String, ledgerID: String? = nil) async throws -> T {
+    func authorized<T: Decodable & Sendable>(
+        _ path: String, ledgerID: String? = nil, body: Data? = nil, method: String? = nil
+    ) async throws -> T {
         guard let pair = tokens else { throw APIError.expired }
         let origin = session
         let sentRevision = revision
         let value: T
         do {
-            value = try await api.request(path, token: pair.accessToken, ledgerID: ledgerID)
+            value = try await api.request(path, token: pair.accessToken, ledgerID: ledgerID,
+                                          body: body, method: method)
         } catch APIError.server(401, _) {
             guard origin == session else { throw CancellationError() }
             // A delayed 401 from the previous access token can reuse the rotated pair.
@@ -77,7 +80,8 @@ final class Repository {
             guard origin == session, let latest = tokens else { throw CancellationError() }
             let retryRevision = revision
             do {
-                value = try await api.request(path, token: latest.accessToken, ledgerID: ledgerID)
+                value = try await api.request(path, token: latest.accessToken, ledgerID: ledgerID,
+                                              body: body, method: method)
             } catch APIError.server(401, _) {
                 if origin == session && retryRevision == revision { expire() }
                 throw APIError.expired

@@ -1,0 +1,109 @@
+import Foundation
+import Observation
+
+@Observable @MainActor
+final class EntryEditorModel {
+    var draft = EntryDraft()
+    var accountName = ""
+    var categoryName = ""
+    private(set) var options: EntryOptions?
+    private(set) var busy = false
+    private(set) var error: String?
+    private(set) var pending: EntryBody?
+    private(set) var candidates: [Entry]?
+    private(set) var count = 0
+
+    var categories: [Choice] {
+        options?.categories.filter { $0.categoryType == draft.kind }.flatMap(\.choices) ?? []
+    }
+
+    var valid: Bool {
+        options?.accounts.contains(where: { $0.id == draft.accountId }) == true &&
+        categories.contains(where: { $0.id == draft.categoryId }) && EntryBody(draft) != nil
+    }
+
+    func load(_ repo: Repository, ledger: Ledger, original: Entry?) async {
+        guard !busy, options == nil else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            guard !ledger.isArchived, original == nil || original?.ledgerId == ledger.id else {
+                throw EntryError.readOnly
+            }
+            if let original { draft = try EntryDraft(original) }
+            let result = try await repo.options(ledger)
+            if original == nil { draft.accountId = result.accounts.first?.id ?? "" }
+            options = result
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func create(account: Bool, model: AppModel, ledger: Ledger) async {
+        let value = (account ? accountName : categoryName).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, model.selected == ledger, (1...50).contains(value.utf16.count) else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            if account {
+                let item = try await model.repository.createCash(value, ledger: ledger)
+                options?.accounts.append(item)
+                draft.accountId = item.id
+                await model.refreshBalances()
+            } else {
+                let item = try await model.repository.createCategory(value, kind: draft.kind, ledger: ledger)
+                options?.categories.append(item)
+                draft.categoryId = item.id
+            }
+            if account { accountName = "" } else { categoryName = "" }
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func save(model: AppModel, ledger: Ledger, original: Entry?) async -> Bool {
+        guard !busy, pending == nil, model.selected == ledger, valid,
+              let body = EntryBody(draft) else { return false }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            try await model.repository.save(body, original: original, ledger: ledger)
+            await model.entriesChanged(in: ledger)
+            return true
+        } catch {
+            if EntryError.needsCheck(error) {
+                pending = body
+                busy = false
+                await check(model: model, ledger: ledger, original: original)
+            } else {
+                self.error = error.localizedDescription
+            }
+            return false
+        }
+    }
+
+    func check(model: AppModel, ledger: Ledger, original: Entry?) async {
+        guard !busy, let pending, model.selected == ledger else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            if let original {
+                let current = try await model.repository.entry(original.id, ledger: ledger)
+                candidates = [current]
+                count = 1
+            } else {
+                let result = try await model.repository.entries(EntryQuery(checking: pending), ledger: ledger)
+                candidates = result.list
+                count = result.total
+            }
+            error = nil
+            await model.entriesChanged(in: ledger)
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func resumeEditing() {
+        guard !busy, candidates != nil else { return }
+        pending = nil
+        candidates = nil
+        error = nil
+    }
+}

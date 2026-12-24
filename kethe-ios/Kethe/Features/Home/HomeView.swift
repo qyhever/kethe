@@ -2,20 +2,31 @@ import SwiftUI
 
 struct HomeView: View {
     let model: AppModel
+    private enum Route: Identifiable {
+        case create(Ledger), list(Ledger), detail(Ledger, Entry)
+        var id: String {
+            switch self {
+            case .create: "create"
+            case .list: "list"
+            case .detail(_, let item): item.id
+            }
+        }
+    }
+    @State private var route: Route?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if let selected = model.selected {
                     Menu {
-                        ForEach(model.ledgers) { ledger in
+                        ForEach(model.ledgers + model.archived) { ledger in
                             Button {
                                 Task { await model.select(ledger) }
                             } label: {
                                 if selected.id == ledger.id {
-                                    Label(ledger.name, systemImage: "checkmark")
+                                    Label(ledger.name + (ledger.isArchived ? "（归档）" : ""), systemImage: "checkmark")
                                 } else {
-                                    Text(ledger.name)
+                                    Text(ledger.name + (ledger.isArchived ? "（归档）" : ""))
                                 }
                             }
                         }
@@ -26,6 +37,15 @@ struct HomeView: View {
                         }
                     }
                     .accessibilityHint("切换账本")
+                    if selected.isArchived {
+                        Label("已归档 · 仅可查看", systemImage: "lock")
+                    } else {
+                        Button { route = .create(selected) } label: {
+                            Label("记一笔", systemImage: "plus").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                    }
                 }
 
                 switch model.dashboard {
@@ -55,6 +75,32 @@ struct HomeView: View {
                     .padding(20)
                     .background(Color(uiColor: .secondarySystemGroupedBackground),
                                 in: RoundedRectangle(cornerRadius: 20))
+                    HStack {
+                        Text("近期流水").font(.headline)
+                        Spacer()
+                        Button("全部流水") {
+                            if let ledger = model.selected { route = .list(ledger) }
+                        }
+                    }
+                    if overview.recent.list.isEmpty {
+                        Text("还没有流水").foregroundStyle(.secondary)
+                    }
+                    ForEach(overview.recent.list) { item in
+                        Button {
+                            if let ledger = model.selected { route = .detail(ledger, item) }
+                        } label: { EntryRow(item: item) }
+                        .buttonStyle(.plain)
+                        Divider()
+                    }
+                    if let error = model.balanceError {
+                        RetryView(message: error) { Task { await model.refreshBalances() } }
+                    } else if !model.balances.isEmpty {
+                        DisclosureGroup("账户余额（所有账本共用）") {
+                            ForEach(model.balances) { account in
+                                summaryRow(account.name, account.currentBalance)
+                            }
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -70,6 +116,16 @@ struct HomeView: View {
                 Label("账户", systemImage: "person.crop.circle")
             }
         }
+        .sheet(item: $route) { destination in
+            NavigationStack {
+                switch destination {
+                case .create(let ledger): EntryEditor(model: model, ledger: ledger, original: nil)
+                case .list(let ledger): EntryList(model: model, ledger: ledger)
+                case .detail(let ledger, let item): EntryDetail(model: model, ledger: ledger, id: item.id)
+                }
+            }
+        }
+        .onChange(of: model.selected) { _, _ in route = nil }
         .refreshable { await model.reload() }
     }
 

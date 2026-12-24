@@ -51,4 +51,5 @@ struct Overview: Decodable, Equatable {
     let month: Summary
     let today: Summary
     let week: Summary
+    let recent: RecentEntries
 }
