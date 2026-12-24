@@ -42,6 +42,9 @@ struct PersonalView: View {
             }
             if let message { Text(message).foregroundStyle(Theme.action) }
             Section {
+                if Passkeys.domain != nil {
+                    NavigationLink("通行密钥") { PasskeyView(repository: model.repository) }
+                }
                 NavigationLink("登录设备") { DevicesView(repository: model.repository) }
                 NavigationLink("意见反馈") { FeedbackView(repository: model.repository) }
                 Button("退出登录", role: .destructive) { model.logout() }

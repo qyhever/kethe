@@ -62,14 +62,18 @@ final class AppModel {
     }
 
     func login(email: String, password: String) async {
+        await signIn { try await repository.login(email: email, password: password) }
+    }
+
+    func signIn(_ authenticate: () async throws -> Void) async {
         guard !signingIn, screen == .login else { return }
         signingIn = true
         loginMessage = nil
         do {
-            try await repository.login(email: email, password: password)
+            try await authenticate()
         } catch {
             signingIn = false
-            loginMessage = error.localizedDescription
+            loginMessage = error is CancellationError ? nil : error.localizedDescription
             return
         }
         signingIn = false

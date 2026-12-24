@@ -99,6 +99,7 @@ struct EntryEditor: View {
                     }
                     ForEach(editor.categories) { item in Text(item.name).tag(item.id) }
                 }
+                .accessibilityIdentifier("entry.category")
             }
         }
         Section("北京时间") {
@@ -190,6 +191,7 @@ private struct AmountPad: View {
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel(key == "⌫" ? "退格" : key)
+                    .accessibilityIdentifier("amount." + key)
                 }
             }
         }

@@ -72,6 +72,45 @@ private actor StubServer: Transport {
         switch url.path {
         case "/api/user/me":
             return success(#"{"id":\#(user),"nickname":"测试"}"#)
+        case "/api/exports/transactions.csv":
+            #expect(url.query?.contains("keyword=A%2BB") == true)
+            #expect(url.query?.contains("ledgerId=2") == true)
+            #expect(url.query?.contains("accountIds=4") == true)
+            #expect(url.query?.contains("currentPage") == false)
+            return (Data("\u{feff}流水ID,类型,金额最小单位,币种,备注\r\n9,支出,3520,CNY,午餐\r\n".utf8), 200)
+        case "/api/bills/yearly":
+            #expect(url.query?.contains("ledgerId=2") == true)
+            #expect(url.query?.contains("year=2024") == true)
+            return success("""
+                {"year":"2024","income":"10000","expense":"3520","balance":"6480",
+                 "months":[{"period":"2024-02","income":"10000","expense":"3520"}]}
+                """)
+        case "/api/reports/categories":
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            #expect(items.contains(URLQueryItem(name: "ledgerId", value: "2")))
+            #expect(items.contains(URLQueryItem(name: "startTime", value: "2023-12-31T16:00:00Z")))
+            #expect(items.contains(URLQueryItem(name: "endTime", value: "2024-12-31T16:00:00Z")))
+            if items.contains(URLQueryItem(name: "transactionType", value: "1")) {
+                return success(#"{"list":[{"categoryId":"8","categoryName":"餐饮","amount":"3520","percentage":100}]}"#)
+            }
+            #expect(items.contains(URLQueryItem(name: "transactionType", value: "2")))
+            return success(#"{"list":[]}"#)
+        case "/api/bills/monthly", "/api/reports/account-transactions":
+            #expect(url.query?.contains("ledgerId=2") == true)
+            if url.query?.contains("view=year") == true {
+                #expect(url.query?.contains("year=2024") == true)
+                return success(#"{"list":[]}"#)
+            }
+            #expect(url.query?.contains("month=2024-02") == true)
+            if url.path.hasSuffix("account-transactions") {
+                #expect(url.query?.contains("view=month") == true)
+                return success(#"{"list":[]}"#)
+            }
+            return success("""
+                {"month":"2024-02","income":"10000","expense":"3520","balance":"6480",
+                 "dailyTrend":[{"period":"2024-02-29","income":"10000","expense":"3520"}],
+                 "categories":{"income":{"list":[]},"expense":{"list":[]}}}
+                """)
         case "/api/ledgers":
             return success("""
                 [{"id":"2","name":"B","isDefault":false,"isArchived":\(archivedB)},
@@ -168,6 +207,40 @@ struct SessionTests {
     private func repository(_ server: StubServer) -> Repository {
         let api = API(baseURL: URL(string: "https://example.com/api")!, transport: server)
         return Repository(api: api, store: store)
+    }
+
+    @Test func reportAndDownloadShareAuthenticationAndScope() async throws {
+        let server = StubServer(.rotate)
+        let repo = repository(server)
+        store.pair = Tokens(accessToken: "old", refreshToken: "original")
+        _ = try repo.restore()
+        let ledger = Ledger(id: "2", name: "B", isDefault: false, isArchived: false)
+        let date = try #require(LedgerTime.parse("2024-02-28T16:00:00Z"))
+        let period = ReportPeriod(date, yearly: false)
+        let query = EntryFilter(range: period.range, keyword: "A+B", account: "4").query(page: 2)
+        let csv: CSVDownload = try await repo.authorized("exports/transactions.csv", ledgerID: ledger.id,
+                                                          query: query.exportParameters)
+        #expect(String(decoding: csv.bytes, as: UTF8.self).contains("支出,3520,CNY,午餐"))
+        #expect(await server.rotations == 1)
+        let report = try await repo.report(period, ledger: ledger)
+        #expect(report.bill.balance.input == "64.80")
+        #expect(report.points.first?.period == "2024-02-29")
+        let annual = try await repo.report(ReportPeriod(date, yearly: true), ledger: ledger)
+        #expect(annual.points.first?.expense == report.bill.expense)
+        #expect(annual.categories.expense.list.first?.amount.input == "35.20")
+        #expect(annual.categories.income.list.isEmpty)
+    }
+
+    @Test func cancelledLoginKeepsPasswordFallback() async {
+        let model = AppModel(repository: repository(StubServer(.normal)), defaults: defaults)
+        await model.restore()
+        await model.signIn { throw CancellationError() }
+        #expect(model.screen == .login)
+        #expect(model.loginMessage == nil)
+        #expect(!model.signingIn)
+        await model.login(email: "first@example.com", password: "sample")
+        #expect(model.screen == .home)
+        defaults.removePersistentDomain(forName: suite)
     }
 
     @Test func concurrentUnauthorizedResponsesRotateOnce() async throws {

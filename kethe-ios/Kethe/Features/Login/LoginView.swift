@@ -1,7 +1,9 @@
+import AuthenticationServices
 import SwiftUI
 
 struct LoginView: View {
     let model: AppModel
+    @Environment(\.authorizationController) private var controller
     @State private var email = ""
     @State private var password = ""
     @State private var action: EmailAction?
@@ -42,6 +44,16 @@ struct LoginView: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
                 .disabled(address.isEmpty || password.isEmpty)
+                if Passkeys.domain != nil {
+                    Button {
+                        notice = nil
+                        Task {
+                            await model.signIn {
+                                try await model.repository.passkeyLogin(controller)
+                            }
+                        }
+                    } label: { Label("使用通行密钥登录", systemImage: "person.badge.key") }
+                }
                 HStack {
                     Button("注册账号") { action = .register }
                     Spacer()

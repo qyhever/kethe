@@ -83,13 +83,14 @@ struct EntryPage: Decodable {
     let total, currentPage, pageSize: Int
 }
 
-struct EntryQuery: Encodable {
+struct EntryQuery: Encodable, Equatable {
     let startTime, endTime: String?
     let currentPage: Int
     let pageSize = 30
     var transactionType: EntryKind?
     var accountIds: [String]?
     var minAmount, maxAmount: String?
+    var keyword: String?
 
     var categoryIds, memberIds, merchantIds, expenseProjectIds: [String]?
 
@@ -107,7 +108,10 @@ struct EntryQuery: Encodable {
     }
 
     init(month: Date, page: Int) {
-        let range = LedgerTime.calendar.dateInterval(of: .month, for: month)!
+        self.init(range: LedgerTime.calendar.dateInterval(of: .month, for: month)!, page: page)
+    }
+
+    init(range: DateInterval, page: Int = 1) {
         startTime = range.start.ISO8601Format()
         endTime = range.end.ISO8601Format()
         currentPage = page

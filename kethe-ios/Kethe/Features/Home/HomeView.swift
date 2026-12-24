@@ -37,6 +37,12 @@ struct HomeView: View {
                         }
                     }
                     .accessibilityHint("切换账本")
+                    .accessibilityLabel(selected.name)
+                    NavigationLink {
+                        ReportView(model: model, ledger: selected)
+                    } label: {
+                        Label("账单与报表", systemImage: "chart.bar.xaxis")
+                    }
                     if selected.isArchived {
                         Label("已归档 · 仅可查看", systemImage: "lock")
                     } else {
@@ -89,6 +95,7 @@ struct HomeView: View {
                         Button {
                             if let ledger = model.selected { route = .detail(ledger, item) }
                         } label: { EntryRow(item: item) }
+                        .accessibilityIdentifier("recent." + item.id)
                         .buttonStyle(.plain)
                         Divider()
                     }

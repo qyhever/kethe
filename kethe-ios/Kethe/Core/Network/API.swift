@@ -24,6 +24,16 @@ private struct Envelope<Value: Decodable>: Decodable {
 
 struct EmptyResponse: Decodable {}
 
+struct CSVDownload: Decodable {
+    let bytes: Data
+
+    init(bytes: Data) throws {
+        guard bytes.starts(with: Data("\u{feff}流水ID,类型,金额最小单位,币种,".utf8)),
+              bytes.suffix(2) == Data("\r\n".utf8) else { throw APIError.invalidResponse }
+        self.bytes = bytes
+    }
+}
+
 protocol Transport: Sendable {
     func send(_ request: URLRequest) async throws -> (Data, Int)
 }
@@ -60,6 +70,13 @@ struct API: Sendable {
         if let ledgerID {
             url.append(queryItems: [URLQueryItem(name: "ledgerId", value: ledgerID)])
         }
+        // Form-style query parsers interpret a literal plus as a space.
+        if var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let encoded = parts.percentEncodedQuery, encoded.contains("+") {
+            parts.percentEncodedQuery = encoded.replacingOccurrences(of: "+", with: "%2B")
+            guard let escaped = parts.url else { throw APIError.configuration }
+            url = escaped
+        }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -71,6 +88,8 @@ struct API: Sendable {
         }
 
         let (bytes, status) = try await transport.send(request)
+        if type == CSVDownload.self, status == 200, bytes.starts(with: Data("\u{feff}".utf8)),
+           let download = try CSVDownload(bytes: bytes) as? Value { return download }
         let envelope = try? JSONDecoder().decode(Envelope<Value>.self, from: bytes)
         guard (200..<300).contains(status) else {
             throw APIError.server(status, envelope?.message ?? "")

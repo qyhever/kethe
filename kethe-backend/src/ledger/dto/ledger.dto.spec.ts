@@ -6,6 +6,7 @@ import {
   CreateTransactionDto,
   UpdateCategoryDto,
   TransactionQueryDto,
+  ExportTransactionsDto,
   TrendQueryDto,
 } from './ledger.dto'
 import {
@@ -63,6 +64,18 @@ describe('记账 DTO', () => {
       transactionTime: 'not-a-date',
     })
     expect(await validate(dto)).toHaveLength(2)
+  })
+
+  it('导出兼容单值和重复的查询参数，并校验每个 ID', async () => {
+    const dto = plainToInstance(ExportTransactionsDto, {
+      categoryIds: '1',
+      accountIds: ['2', '3'],
+    })
+    expect(dto.categoryIds).toEqual(['1'])
+    expect(dto.accountIds).toEqual(['2', '3'])
+    expect(await validate(dto)).toHaveLength(0)
+    const invalid = plainToInstance(ExportTransactionsDto, { memberIds: '0' })
+    expect(await validate(invalid)).toHaveLength(1)
   })
 
   it('限制分页大小不超过 100', async () => {

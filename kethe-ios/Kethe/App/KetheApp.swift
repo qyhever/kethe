@@ -5,6 +5,13 @@ struct KetheApp: App {
     @State private var model: AppModel
 
     init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-KetheUITesting") {
+            let api = API(baseURL: URL(string: "https://fixture.example.org")!, transport: RecordingFixture())
+            _model = State(initialValue: AppModel(repository: Repository(api: api, store: FixtureStore())))
+            return
+        }
+        #endif
         let address = Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as? String
         let url = address.flatMap { URL(string: $0) } ?? URL(fileURLWithPath: "/")
         let store = Keychain(service: "kethe.session." + url.absoluteString)

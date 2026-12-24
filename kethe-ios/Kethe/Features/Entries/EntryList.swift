@@ -25,6 +25,15 @@ struct EntryList: View {
     let model: AppModel
     let ledger: Ledger
     var link: EntryLink? = nil
+    var report: EntryFilter? = nil
+    var caption: String? = nil
+    @State private var filter: EntryFilter?
+    @State private var filtering = false
+    @State private var csv: SharedCSV?
+    @State private var downloadedQuery: EntryQuery?
+    @State private var exporting = false
+    @State private var exportError: String?
+    @State private var total = 0
     @Environment(\.dismiss) private var dismiss
     @State private var month = LedgerTime.calendar.dateInterval(of: .month, for: Date())!.start
     @State private var items: [Entry] = []
@@ -34,10 +43,25 @@ struct EntryList: View {
     @State private var error: String?
     @State private var request = UUID()
 
+    private var scope: EntryFilter {
+        report ?? filter ?? EntryFilter(range: LedgerTime.calendar.dateInterval(of: .month, for: month)!)
+    }
+
+    private func query(_ page: Int) -> EntryQuery {
+        link.map { EntryQuery(link: $0, page: page) } ?? scope.query(page: page)
+    }
+
     var body: some View {
         List {
             if let link {
                 Text(link.name + " · 全部日期").font(.headline)
+            } else if report != nil || filter != nil {
+                VStack(alignment: .leading) {
+                    Text(caption ?? "已筛选").font(.headline)
+                    Text(scope.dates).font(.subheadline)
+                    if !scope.keyword.isEmpty { Text(scope.keyword) }
+                    if report == nil { Button("返回按月查看") { filter = nil } }
+                }
             } else {
                 HStack {
                     monthButton(-1)
@@ -49,6 +73,28 @@ struct EntryList: View {
                 .buttonStyle(.borderless)
             }
 
+            if link == nil {
+                if report == nil {
+                    Button { filtering = true } label: {
+                        Label("搜索与筛选", systemImage: "line.3.horizontal.decrease.circle")
+                    }
+                }
+                if !loading && error == nil {
+                    HStack {
+                        Text("共 \(total) 笔")
+                        Spacer()
+                        if let csv, downloadedQuery == query(1) {
+                            ShareLink(item: csv, preview: SharePreview(csv.name)) {
+                                Label("分享 CSV", systemImage: "square.and.arrow.up")
+                            }
+                        } else if exporting { ProgressView() }
+                        else if query(1).canExport {
+                            Button("导出 CSV") { Task { await export() } }
+                        } else { Text("导出限 366 天内").font(.caption) }
+                    }
+                    if let exportError { Text(exportError).foregroundStyle(.red) }
+                }
+            }
             ForEach(items) { item in
                 NavigationLink {
                     EntryDetail(model: model, ledger: ledger, id: item.id)
@@ -61,7 +107,7 @@ struct EntryList: View {
             } else if let error {
                 RetryView(message: error) { Task { await load(page: next) } }
             } else if items.isEmpty {
-                ContentUnavailableView(link == nil ? "本月暂无流水" : "暂无关联流水", systemImage: "calendar")
+                ContentUnavailableView("没有符合条件的流水", systemImage: "calendar")
             } else if hasMore {
                 Button("加载更多") { Task { await load(page: next) } }
             }
@@ -69,7 +115,11 @@ struct EntryList: View {
         .navigationTitle(ledger.name + " · 流水")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("完成") { dismiss() } }
-        .task(id: month.ISO8601Format() + model.changes.uuidString) { await load(page: 1) }
+        .sheet(isPresented: $filtering) {
+            EntryFilters(repository: model.repository, ledger: ledger, draft: scope) { filter = $0 }
+        }
+        .task(id: query(1)) { await load(page: 1) }
+        .onChange(of: model.changes) { Task { await load(page: 1) } }
         .refreshable { await load(page: 1) }
     }
 
@@ -83,19 +133,44 @@ struct EntryList: View {
         .accessibilityLabel(offset < 0 ? "上个月" : "下个月")
     }
 
+    private func export() async {
+        let target = query(1)
+        guard target.canExport, !exporting else { return }
+        let token = request
+        exporting = true
+        exportError = nil
+        defer { exporting = false }
+        do {
+            let result: CSVDownload = try await model.repository.authorized(
+                "exports/transactions.csv", ledgerID: ledger.id, query: target.exportParameters)
+            guard request == token, query(1) == target else { return }
+            downloadedQuery = target
+            csv = SharedCSV(data: result.bytes, name: "Kethe-\(ledger.id)-\(scope.dates).csv")
+        } catch {
+            if request == token { exportError = error.localizedDescription }
+        }
+    }
+
     private func load(page: Int) async {
         if page > 1 && loading { return }
         let token = UUID()
         request = token
-        let target = month
+        let target = query(page)
         loading = true
         error = nil
-        if page == 1 { items = []; next = 1; hasMore = false }
+        if page == 1 {
+            items = []
+            next = 1
+            hasMore = false
+            csv = nil
+            downloadedQuery = nil
+            exportError = nil
+        }
         defer { if request == token { loading = false } }
         do {
-            let query = link.map { EntryQuery(link: $0, page: page) } ?? EntryQuery(month: target, page: page)
-            let result = try await model.repository.entries(query, ledger: ledger)
-            guard request == token, month == target else { return }
+            let result = try await model.repository.entries(target, ledger: ledger)
+            guard request == token, query(page) == target else { return }
+            total = result.total
             let existing = Set(items.map(\.id))
             items += result.list.filter { !existing.contains($0.id) }
             next = page + 1

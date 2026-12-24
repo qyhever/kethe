@@ -19,14 +19,14 @@ extension Repository {
         try await authorized("accounts")
     }
 
-    func options(_ ledger: Ledger) async throws -> EntryOptions {
+    func options(_ ledger: Ledger, includeDisabled: Bool = false) async throws -> EntryOptions {
         async let available = accounts()
         async let categories: [Category] = authorized("categories", ledgerID: ledger.id)
         async let members: [Choice] = authorized("members", ledgerID: ledger.id)
         async let merchants: [Choice] = authorized("merchants", ledgerID: ledger.id)
         async let projects: [Choice] = authorized("expense-projects", ledgerID: ledger.id)
         return try await EntryOptions(
-            accounts: available.filter { $0.isEnabled && $0.currency == "CNY" },
+            accounts: available.filter { (includeDisabled || $0.isEnabled) && $0.currency == "CNY" },
             categories: categories, members: members, merchants: merchants, projects: projects
         )
     }

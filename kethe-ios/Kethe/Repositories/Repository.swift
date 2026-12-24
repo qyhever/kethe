@@ -7,7 +7,7 @@ final class Repository {
     private var tokens: Tokens?
     private var refreshTask: Task<Void, Error>?
     private var revision = 0
-    private var session = UUID()
+    private(set) var session = UUID()
     var onExpired: ((String) -> Void)?
 
     init(api: API, store: any TokenStore) {
@@ -22,7 +22,13 @@ final class Repository {
 
     func login(email: String, password: String) async throws {
         let body = LoginBody(email: email, password: password)
-        let pair: Tokens = try await api.request("auth/login", body: JSONEncoder().encode(body))
+        try await authenticate("auth/login", body: JSONEncoder().encode(body))
+    }
+
+    func authenticate(_ path: String, body: Data) async throws {
+        let origin = session
+        let pair: Tokens = try await api.request(path, body: body)
+        guard session == origin else { throw CancellationError() }
         try store.save(pair)
         session = UUID()
         tokens = pair

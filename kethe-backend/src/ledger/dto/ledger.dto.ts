@@ -410,6 +410,27 @@ export class TransactionGetQueryDto extends TransactionQueryDto {
   ledgerId?: string
 }
 
+// A single GET parameter is parsed as a string, repeated keys as an array.
+const exportIds = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? [value] : value
+
+export class ExportTransactionsDto extends TransactionGetQueryDto {
+  @Transform(exportIds)
+  declare categoryIds?: string[]
+
+  @Transform(exportIds)
+  declare accountIds?: string[]
+
+  @Transform(exportIds)
+  declare memberIds?: string[]
+
+  @Transform(exportIds)
+  declare merchantIds?: string[]
+
+  @Transform(exportIds)
+  declare expenseProjectIds?: string[]
+}
+
 export class MonthQueryDto extends LedgerQueryDto {
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
   month!: string

@@ -14,7 +14,7 @@ import { finished } from 'node:stream/promises'
 import { DataSource } from 'typeorm'
 import { SkipResponseWrap } from '../common/decorators/skip-response-wrap.decorator'
 import type { RequestWithContext } from '../common/types/request-with-context'
-import { TransactionGetQueryDto } from './dto/ledger.dto'
+import { ExportTransactionsDto } from './dto/ledger.dto'
 import { LedgerService } from './ledger.service'
 
 const csvCell = (value: unknown) => {
@@ -43,7 +43,7 @@ export class ExportController {
   @SkipResponseWrap()
   async transactions(
     @Req() request: RequestWithContext,
-    @Query() query: TransactionGetQueryDto,
+    @Query() query: ExportTransactionsDto,
     @Res() response: Response,
   ) {
     if (!query.startTime || !query.endTime) {

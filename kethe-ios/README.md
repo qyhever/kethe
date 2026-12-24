@@ -1,4 +1,4 @@
-# Kethe iOS v0.3
+# Kethe iOS v1.0 开发版
 
 Swift 6、SwiftUI、iOS 17+，使用 Xcode 16 的同步目录。打开 `Kethe.xcodeproj`，App 目标为 `Kethe`，Swift Testing 目标为 `KetheTests`。当前只使用系统框架，无第三方依赖。
 
@@ -22,11 +22,40 @@ Swift 6、SwiftUI、iOS 17+，使用 Xcode 16 的同步目录。打开 `Kethe.xc
 - 分类、成员、商家和消费项目按账本隔离。「流水」分页查询当前账本全部日期的关联记录。账户和同级分类的顺序保存到服务端，其他资料支持在当前页面按名称排序。商家接口仅支持新增和修改。已有流水的消费项目可归档，受保护的分类删除后会停用。
 - 登录页可用邮箱验证码注册或重置密码。首页右上角「个人中心」支持修改用户名、昵称、头像，查看登录设备、撤销其他会话、提交反馈和退出登录。
 
+## v1.0 账单、筛选与导出
+
+- 首页「账单与报表」按北京时间查看月账单或年账单。月账单使用 `/bills/monthly` 的每日趋势与分类数据，年账单使用 `/bills/yearly` 的逐月数据及 `/reports/categories`。账户笔数来自 `/reports/account-transactions`，图表展示前八项，下方列出全部活跃账户。转账不计入收支，两个账户各计一笔。
+- 点收入、支出、逐日或逐月明细、分类和账户可查看对应流水。「全部流水与导出」包含转账。首页「全部流水 → 搜索与筛选」支持自定义首尾日期、关键词、金额、类型、账户、分类、成员、商家和消费项目，每种关联资料可选一项。
+- 点「导出 CSV」下载完成后点「分享 CSV」。导出使用当前账本和完整筛选条件，最多 366 天，不限列表页码。文件保留服务端的 UTF-8 BOM、中文表头和以分为单位的金额。使用系统分享面板前确认接收方。应用将下载结果保存在内存中，大量流水建议缩短日期范围。
+- 同步部署本次后端导出 DTO 更新，确保 GET 请求中只有一个 ID 时也能按数组校验。POST 流水查询仍使用数组。无数据库变更。
+
+## 通行密钥
+
+1. Debug 和 Release 分别设置 `PASSKEY_RP_ID` 为 H5 站点的主机名，例如 `app.example.org`。对应后端设置 `PASSKEY_ORIGIN=https://app.example.org`，使用标准 HTTPS 端口。API 地址单独配置。保留 `.invalid` 时隐藏通行密钥入口。
+2. 在 App ID 和签名配置中启用 Associated Domains。`Kethe.entitlements` 使用 `webcredentials:$(PASSKEY_RP_ID)`。在对应域名的 `/.well-known/apple-app-site-association` 提供以下 JSON，替换为真实的 App ID 前缀与该环境 Bundle ID。参考 [Apple 通行密钥文档](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys)。
+
+```json
+{"webcredentials":{"apps":["<APP_ID_PREFIX>.<BUNDLE_ID>"]}}
+```
+
+3. 邮箱登录后在「个人中心 → 通行密钥」添加或移除密钥。服务端要求时输入当前密码。退出后测试通行密钥登录、系统取消、无可用凭据、错误域名、密码回退及 H5 共用凭据。每次重试重新获取挑战。移除只解绑服务端记录。
+
 ## OpenAPI 评估
 
 登录控制器通过 `ApiWrappedOkResponse` 声明 `AuthTokensDto`，可作为模型生成候选。当前首页控制器没有为 `overview` 声明完整的包装响应和嵌套汇总 DTO。客户端手写所需字段，读取 `recent.list`，忽略 `trends` 和分组明细。后端补齐定义后，可用 `KetheTests/SessionTests.swift` 的登录和概览样例对照生成模型，检查业务失败的空 data 和金额字符串。
 
 ## 待在 macOS 验收
+
+共享 Kethe scheme 的 Debug 测试包含 KetheTests 和 KetheUITests。UI 测试通过 `-KetheUITesting` 使用单独的内存账本和凭据，覆盖新增 35.20 元支出、编辑为 30.00 元、确认删除。Release 不包含此测试数据源。
+
+### v1.0 发布前检查
+
+- [ ] 在同一用户的两个账本准备跨月收支、转账、子分类和中文备注。逐一核对 H5、iOS 和 CSV 的流水 ID、笔数、金额、日期边界及账本。核对年度结余等于各月之和，测试过期令牌、导出失败、切换用户和归档只读。
+- [ ] 真机覆盖通行密钥、深色模式、动态字体、弱网中断、后台恢复和从 v0.3 升级。测试大账本月报和年度 CSV 的内存占用。月报接口同时返回全月流水，客户端仅解码报表字段。
+- [ ] 核对 Release 地址、签名、构建号、应用图标、隐私说明、账号删除流程、审核演示账号、截图和商店素材。当前个人中心未提供账号删除入口，公开发布前需补齐并验收。
+- [ ] TestFlight 小范围分发，记录构建号、系统版本、复现步骤和脱敏反馈。发现账目差异、重复入账或跨用户数据泄露时停止分发，停用问题构建，切回已验证的构建或 H5。保留服务端账务记录，核对明细后再处理异常，避免重复提交。
+
+### 早期版本回归
 
 用 Kethe scheme 运行单元测试，然后在模拟器和真机核对登录、重启恢复、连续切换账本、会话撤销及换用户登录。与 H5 对照同一账本的月结余，例如接口返回 `"6480"` 应显示 64.80 元。
 
