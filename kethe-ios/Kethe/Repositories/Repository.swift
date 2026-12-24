@@ -64,7 +64,8 @@ final class Repository {
     }
 
     func authorized<T: Decodable & Sendable>(
-        _ path: String, ledgerID: String? = nil, body: Data? = nil, method: String? = nil
+        _ path: String, ledgerID: String? = nil, body: Data? = nil, method: String? = nil,
+        query: [URLQueryItem] = [], contentType: String = "application/json"
     ) async throws -> T {
         guard let pair = tokens else { throw APIError.expired }
         let origin = session
@@ -72,7 +73,7 @@ final class Repository {
         let value: T
         do {
             value = try await api.request(path, token: pair.accessToken, ledgerID: ledgerID,
-                                          body: body, method: method)
+                                          body: body, method: method, query: query, contentType: contentType)
         } catch APIError.server(401, _) {
             guard origin == session else { throw CancellationError() }
             // A delayed 401 from the previous access token can reuse the rotated pair.
@@ -81,7 +82,7 @@ final class Repository {
             let retryRevision = revision
             do {
                 value = try await api.request(path, token: latest.accessToken, ledgerID: ledgerID,
-                                              body: body, method: method)
+                                              body: body, method: method, query: query, contentType: contentType)
             } catch APIError.server(401, _) {
                 if origin == session && retryRevision == revision { expire() }
                 throw APIError.expired

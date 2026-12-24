@@ -60,7 +60,7 @@ struct Entry: Decodable, Identifiable, Equatable {
     let amount: Money
     let transactionTime: String
     let timePrecision: Int
-    let remark, categoryId, categoryName, parentCategoryName, targetAccountName: String?
+    let remark, categoryId, categoryName, parentCategoryName, targetAccountId, targetAccountName: String?
     let memberId, memberName, merchantId, merchantName, expenseProjectId, expenseProjectName: String?
 
     var dateLabel: String {
@@ -84,12 +84,27 @@ struct EntryPage: Decodable {
 }
 
 struct EntryQuery: Encodable {
-    let startTime, endTime: String
+    let startTime, endTime: String?
     let currentPage: Int
     let pageSize = 30
     var transactionType: EntryKind?
     var accountIds: [String]?
     var minAmount, maxAmount: String?
+
+    var categoryIds, memberIds, merchantIds, expenseProjectIds: [String]?
+
+    init(link: EntryLink, page: Int) {
+        currentPage = page
+        startTime = nil
+        endTime = nil
+        switch link.kind {
+        case .account: accountIds = [link.id]
+        case .category: categoryIds = [link.id]
+        case .member: memberIds = [link.id]
+        case .merchant: merchantIds = [link.id]
+        case .project: expenseProjectIds = [link.id]
+        }
+    }
 
     init(month: Date, page: Int) {
         let range = LedgerTime.calendar.dateInterval(of: .month, for: month)!
@@ -145,6 +160,7 @@ struct EntryDraft {
     var amount = ""
     var accountId = ""
     var categoryId = ""
+    var targetAccountId = ""
     var date = Date()
     var dateOnly = false
     var remark = ""
@@ -153,11 +169,11 @@ struct EntryDraft {
     init() {}
 
     init(_ entry: Entry) throws {
-        guard entry.transactionType != .transfer,
-              let time = LedgerTime.parse(entry.transactionTime) else { throw APIError.invalidResponse }
+        guard let time = LedgerTime.parse(entry.transactionTime) else { throw APIError.invalidResponse }
         kind = entry.transactionType
         amount = entry.amount.input
         accountId = entry.accountId
+        targetAccountId = entry.targetAccountId ?? ""
         categoryId = entry.categoryId ?? ""
         date = time
         dateOnly = entry.timePrecision == 1
@@ -170,20 +186,24 @@ struct EntryDraft {
 
 struct EntryBody: Encodable {
     let transactionType: EntryKind
-    let amount, accountId, categoryId, transactionTime: String
+    let amount, accountId, transactionTime: String
+    let categoryId, targetAccountId: String?
     let timePrecision: Int
     let remark, memberId, merchantId, expenseProjectId: String?
     let currency = "CNY"
     var date: Date { LedgerTime.parse(transactionTime)! }
 
     init?(_ draft: EntryDraft) {
-        guard draft.kind != .transfer, let cents = Money.cents(draft.amount),
-              !draft.accountId.isEmpty, !draft.categoryId.isEmpty,
+        let transfer = draft.kind == .transfer
+        guard let cents = Money.cents(draft.amount),
+              !draft.accountId.isEmpty,
+              transfer ? (!draft.targetAccountId.isEmpty && draft.accountId != draft.targetAccountId) : !draft.categoryId.isEmpty,
               draft.remark.utf16.count <= 500 else { return nil }
         transactionType = draft.kind
         amount = cents
         accountId = draft.accountId
-        categoryId = draft.categoryId
+        categoryId = transfer ? nil : draft.categoryId
+        targetAccountId = transfer ? draft.targetAccountId : nil
         let calendar = LedgerTime.calendar
         let time = draft.dateOnly
             ? calendar.date(bySettingHour: 12, minute: 0, second: 0, of: draft.date)!
@@ -191,14 +211,14 @@ struct EntryBody: Encodable {
         transactionTime = LedgerTime.timestamp.string(from: time)
         timePrecision = draft.dateOnly ? 1 : 2
         remark = draft.remark.isEmpty ? nil : draft.remark
-        memberId = draft.memberId
+        memberId = transfer ? nil : draft.memberId
         merchantId = draft.kind == .expense ? draft.merchantId : nil
         expenseProjectId = draft.kind == .expense ? draft.expenseProjectId : nil
     }
 
     // Missing keys preserve old associations on PATCH. Explicit null clears them.
     enum CodingKeys: CodingKey {
-        case transactionType, amount, accountId, categoryId, currency, transactionTime, timePrecision
+        case transactionType, amount, accountId, targetAccountId, categoryId, currency, transactionTime, timePrecision
         case remark, memberId, merchantId, expenseProjectId
     }
 
@@ -207,7 +227,8 @@ struct EntryBody: Encodable {
         try values.encode(transactionType, forKey: .transactionType)
         try values.encode(amount, forKey: .amount)
         try values.encode(accountId, forKey: .accountId)
-        try values.encode(categoryId, forKey: .categoryId)
+        try values.encodeIfPresent(categoryId, forKey: .categoryId)
+        try values.encodeIfPresent(targetAccountId, forKey: .targetAccountId)
         try values.encode(currency, forKey: .currency)
         try values.encode(transactionTime, forKey: .transactionTime)
         try values.encode(timePrecision, forKey: .timePrecision)

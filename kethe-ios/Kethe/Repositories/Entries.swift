@@ -69,7 +69,7 @@ extension Repository {
     }
 
     private func checkWritable(_ item: Entry?, ledger: Ledger) throws {
-        guard !ledger.isArchived, item?.transactionType != .transfer,
+        guard !ledger.isArchived,
               item == nil || item?.ledgerId == ledger.id else { throw EntryError.readOnly }
     }
 }

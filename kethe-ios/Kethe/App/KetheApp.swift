@@ -28,6 +28,7 @@ struct KetheApp: App {
                     RetryView(message: "无法清除登录凭证，请解锁设备后重试。") { model.logout() }
                 }
             }
+            .id(model.screen == .home)
             .tint(Theme.action)
             .task {
                 if model.screen == .starting { await model.restore() }

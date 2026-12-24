@@ -26,7 +26,7 @@ struct EntryDetail: View {
                     if let project = entry.expenseProjectName { LabeledContent("消费项目", value: project) }
                     if let remark = entry.remark { LabeledContent("备注", value: remark) }
                 }
-                if ledger.isArchived || entry.transactionType == .transfer {
+                if ledger.isArchived || model.selected != ledger {
                     Label("仅可查看", systemImage: "lock")
                 } else if !checking && error == nil {
                     Button("编辑") { editing = entry }
@@ -69,6 +69,12 @@ struct EntryDetail: View {
     private func remove(_ item: Entry) async {
         guard !busy, model.selected == ledger else { return }
         busy = true
+        do { try await model.requireWritable(ledger) }
+        catch {
+            busy = false
+            self.error = error.localizedDescription
+            return
+        }
         do {
             try await model.repository.delete(item, ledger: ledger)
             await finishDeletion()

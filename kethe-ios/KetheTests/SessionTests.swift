@@ -11,9 +11,11 @@ private final class MemoryStore: TokenStore {
 }
 
 private actor StubServer: Transport {
-    enum Mode { case normal, rotate, expired, loginError, unavailable }
+    enum Mode { case normal, rotate, expired, loginError, unavailable, transfer }
     let mode: Mode
     private var user = 1
+    private var archivedB = false
+    func archiveB() { archivedB = true }
     private(set) var writes = 0
     private(set) var checks = 0
     private(set) var rotations = 0
@@ -72,7 +74,7 @@ private actor StubServer: Transport {
             return success(#"{"id":\#(user),"nickname":"测试"}"#)
         case "/api/ledgers":
             return success("""
-                [{"id":"2","name":"B","isDefault":false,"isArchived":false},
+                [{"id":"2","name":"B","isDefault":false,"isArchived":\(archivedB)},
                  {"id":"1","name":"A","isDefault":true,"isArchived":false},
                  {"id":"3","name":"C","isDefault":false,"isArchived":true}]
                 """)
@@ -101,6 +103,29 @@ private actor StubServer: Transport {
                 {"id":"9","ledgerId":"1","amount":"3000","transactionType":1,"memberId":"10",
                  "accountId":"4","accountName":"现金","categoryId":"8","timePrecision":2,
                  "transactionTime":"2026-12-23T16:00:00.000Z"}
+                """)
+        case "/api/transactions" where mode == .transfer, "/api/transactions/18":
+            #expect(url.query == "ledgerId=1")
+            if request.httpMethod == "DELETE" {
+                #expect(url.path == "/api/transactions/18")
+                #expect(request.httpBody == nil)
+                writes += 1
+                return success("null")
+            }
+            let creating = url.path == "/api/transactions"
+            #expect(request.httpMethod == (creating ? "POST" : "PATCH"))
+            let body = try #require(request.httpBody)
+            let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            #expect(json["accountId"] as? String == "4")
+            #expect(json["targetAccountId"] as? String == "7")
+            #expect(json["categoryId"] == nil)
+            let cents = creating ? "5000" : "3200"
+            #expect(json["amount"] as? String == cents)
+            writes += 1
+            return success("""
+                {"id":"18","ledgerId":"1","amount":"\(cents)","transactionType":3,
+                 "accountId":"4","accountName":"现金","targetAccountId":"7","targetAccountName":"银行卡",
+                 "timePrecision":2,"transactionTime":"2026-12-24T02:00:00.000Z"}
                 """)
         case "/api/transactions":
             #expect(request.httpMethod == "POST")
@@ -293,6 +318,57 @@ struct SessionTests {
         await readOnly.load(repo, ledger: archived, original: nil)
         #expect(readOnly.options == nil)
         #expect(readOnly.error != nil)
+    }
+
+    @Test func transferCreateUpdateDeleteUseOriginalLedger() async throws {
+        let server = StubServer(.transfer)
+        let repo = repository(server)
+        store.pair = Tokens(accessToken: "old", refreshToken: "original")
+        _ = try repo.restore()
+        let ledger = Ledger(id: "1", name: "A", isDefault: true, isArchived: false)
+        let entry = try JSONDecoder().decode(Entry.self, from: Data("""
+            {"id":"18","ledgerId":"1","amount":"5000","transactionType":3,
+             "accountId":"4","accountName":"现金","targetAccountId":"7","targetAccountName":"银行卡",
+             "timePrecision":2,"transactionTime":"2026-12-24T02:00:00.000Z"}
+            """.utf8))
+        var draft = try EntryDraft(entry)
+        let created = try #require(EntryBody(draft))
+        try await repo.save(created, original: nil, ledger: ledger)
+        draft.amount = "32"
+        let changed = try #require(EntryBody(draft))
+        try await repo.save(changed, original: entry, ledger: ledger)
+        try await repo.delete(entry, ledger: ledger)
+        let writes = await server.writes
+        #expect(writes == 3)
+    }
+
+    @Test func remoteArchiveBlocksStaleFormAndRestoresDefault() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let server = StubServer(.normal)
+        let repo = repository(server)
+        let model = AppModel(repository: repo, defaults: defaults)
+        store.pair = Tokens(accessToken: "old", refreshToken: "original")
+        await model.restore()
+        let other = try #require(model.ledgers.first { $0.id == "2" })
+        await model.select(other)
+        let editor = EntryEditorModel()
+        await editor.load(repo, ledger: other, original: nil)
+        editor.draft.amount = "50"
+        editor.draft.categoryId = "8"
+        #expect(editor.valid)
+        await server.archiveB()
+        let saved = await editor.save(model: model, ledger: other, original: nil)
+        #expect(!saved)
+        #expect(editor.pending == nil)
+        #expect(model.selected?.isDefault == true)
+        #expect(model.archived.contains { $0.id == other.id })
+        let writes = await server.writes
+        #expect(writes == 0)
+        await model.select(other)
+        #expect(model.selected?.id == "1")
+        await model.applyLedger(other, created: false)
+        #expect(model.ledgers.contains(other))
+        #expect(model.selected?.id == "1")
     }
 
     @Test func centsRemainExact() throws {

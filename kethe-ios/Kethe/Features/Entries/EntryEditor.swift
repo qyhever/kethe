@@ -51,22 +51,23 @@ struct EntryEditor: View {
     @ViewBuilder
     private func fields(_ options: EntryOptions) -> some View {
         Section(ledger.name) {
-            Picker("类型", selection: $editor.draft.kind) {
-                Text("支出").tag(EntryKind.expense)
-                Text("收入").tag(EntryKind.income)
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: editor.draft.kind) { _, _ in
+            Picker("类型", selection: Binding(get: { editor.draft.kind }, set: { kind in
+                editor.draft.kind = kind
                 editor.draft.categoryId = ""
                 editor.categoryName = ""
+            })) {
+                Text("支出").tag(EntryKind.expense)
+                Text("收入").tag(EntryKind.income)
+                Text("转账").tag(EntryKind.transfer)
             }
+            .pickerStyle(.segmented)
             AmountPad(amount: $editor.draft.amount)
         }
         Section {
             if options.accounts.isEmpty {
                 createButton(account: true)
             } else {
-                Picker("账户", selection: $editor.draft.accountId) {
+                Picker(editor.draft.kind == .transfer ? "转出账户" : "账户", selection: $editor.draft.accountId) {
                     if !options.accounts.contains(where: { $0.id == editor.draft.accountId }) {
                         Text("原账户不可用，请重选").tag(editor.draft.accountId)
                     }
@@ -77,7 +78,18 @@ struct EntryEditor: View {
             }
         }
         Section {
-            if editor.categories.isEmpty {
+            if editor.draft.kind == .transfer {
+                let targets = options.accounts.filter { $0.id != editor.draft.accountId }
+                Picker("转入账户", selection: $editor.draft.targetAccountId) {
+                    if !targets.contains(where: { $0.id == editor.draft.targetAccountId }) {
+                        Text("请选择其他账户").tag(editor.draft.targetAccountId)
+                    }
+                    ForEach(targets) { item in
+                        Text("\(item.name) · ¥\(item.currentBalance.input)").tag(item.id)
+                    }
+                }
+                if options.accounts.count == 1 { createButton(account: true) }
+            } else if editor.categories.isEmpty {
                 createButton(account: false)
             } else {
                 Picker("分类", selection: $editor.draft.categoryId) {
@@ -97,7 +109,9 @@ struct EntryEditor: View {
                 .environment(\.timeZone, LedgerTime.zone)
         }
         Section {
-            choice("成员", $editor.draft.memberId, options.members, original?.memberId, original?.memberName)
+            if editor.draft.kind != .transfer {
+                choice("成员", $editor.draft.memberId, options.members, original?.memberId, original?.memberName)
+            }
             if editor.draft.kind == .expense {
                 choice("商家", $editor.draft.merchantId, options.merchants, original?.merchantId, original?.merchantName)
                 choice("消费项目", $editor.draft.expenseProjectId, options.projects,
@@ -128,7 +142,7 @@ struct EntryEditor: View {
             Button(account ? "创建现金账户（初始余额为零）" : "创建\(editor.draft.kind.title)分类") {
                 Task { await editor.create(account: account, model: model, ledger: ledger) }
             }
-            .disabled(!(1...50).contains(name.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count))
+            .disabled(!(1...(account ? 50 : 12)).contains(name.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count))
         }
     }
 

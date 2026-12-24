@@ -4,6 +4,8 @@ struct LoginView: View {
     let model: AppModel
     @State private var email = ""
     @State private var password = ""
+    @State private var action: EmailAction?
+    @State private var notice: String?
 
     private var address: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -28,7 +30,8 @@ struct LoginView: View {
                 .padding()
                 .background(Color(uiColor: .secondarySystemGroupedBackground),
                             in: RoundedRectangle(cornerRadius: 16))
-                if let message = model.loginMessage {
+                if let notice { Text(notice).foregroundStyle(Theme.action) }
+                if let message = model.loginMessage, notice == nil {
                     Text(message).font(.callout).foregroundStyle(.red)
                 }
                 Button(action: submit) {
@@ -39,16 +42,32 @@ struct LoginView: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
                 .disabled(address.isEmpty || password.isEmpty)
+                HStack {
+                    Button("注册账号") { action = .register }
+                    Spacer()
+                    Button("忘记密码") { action = .reset }
+                }
             }
             .disabled(model.signingIn)
             .padding(24)
             .padding(.top, 48)
+        }
+        .sheet(item: $action) { purpose in
+            NavigationStack {
+                EmailForm(repository: model.repository, action: purpose, email: address) { address in
+                    email = address
+                    password = ""
+                    notice = purpose == .register ? "注册成功，请登录。" : "密码已重置，请使用新密码登录。"
+                    action = nil
+                }
+            }
         }
         .background(Color(uiColor: .systemGroupedBackground))
     }
 
     private func submit() {
         guard !address.isEmpty, !password.isEmpty else { return }
+        notice = nil
         Task { await model.login(email: address, password: password) }
     }
 }

@@ -110,10 +110,15 @@ struct HomeView: View {
         .navigationTitle("概览")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            Menu {
-                Button("退出登录", role: .destructive) { model.logout() }
-            } label: {
-                Label("账户", systemImage: "person.crop.circle")
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink("管理") { ManagementView(model: model) }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    PersonalView(model: model)
+                } label: {
+                    Label("个人中心", systemImage: "person.crop.circle")
+                }
             }
         }
         .sheet(item: $route) { destination in

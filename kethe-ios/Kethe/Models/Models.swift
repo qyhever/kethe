@@ -1,5 +1,9 @@
 import Foundation
 
+extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
 struct LoginBody: Encodable {
     let email: String
     let password: String
@@ -16,6 +20,8 @@ struct Tokens: Codable, Equatable {
 
 struct CurrentUser: Decodable {
     let id: Int
+    let username, nickname, email, avatar: String?
+    let isSystemDefault: Bool?
 }
 
 struct Ledger: Decodable, Identifiable, Equatable {

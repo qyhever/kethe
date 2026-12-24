@@ -49,12 +49,14 @@ struct API: Sendable {
 
     func request<Value: Decodable & Sendable>(
         _ path: String, token: String? = nil, ledgerID: String? = nil,
-        body: Data? = nil, method: String? = nil, as type: Value.Type = Value.self
+        body: Data? = nil, method: String? = nil, query: [URLQueryItem] = [],
+        contentType: String = "application/json", as type: Value.Type = Value.self
     ) async throws -> Value {
         guard baseURL.scheme == "https", let host = baseURL.host,
               !host.hasSuffix(".invalid") else { throw APIError.configuration }
 
         var url = baseURL.appending(path: path)
+        if !query.isEmpty { url.append(queryItems: query) }
         if let ledgerID {
             url.append(queryItems: [URLQueryItem(name: "ledgerId", value: ledgerID)])
         }
@@ -65,7 +67,7 @@ struct API: Sendable {
         request.httpMethod = method ?? (body == nil ? "GET" : "POST")
         if let body {
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
 
         let (bytes, status) = try await transport.send(request)

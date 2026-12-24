@@ -18,8 +18,12 @@ final class EntryEditorModel {
     }
 
     var valid: Bool {
-        options?.accounts.contains(where: { $0.id == draft.accountId }) == true &&
-        categories.contains(where: { $0.id == draft.categoryId }) && EntryBody(draft) != nil
+        guard let options, EntryBody(draft) != nil,
+              options.accounts.contains(where: { $0.id == draft.accountId }) else { return false }
+        if draft.kind == .transfer {
+            return options.accounts.contains { $0.id == draft.targetAccountId }
+        }
+        return categories.contains { $0.id == draft.categoryId }
     }
 
     func load(_ repo: Repository, ledger: Ledger, original: Entry?) async {
@@ -40,14 +44,16 @@ final class EntryEditorModel {
 
     func create(account: Bool, model: AppModel, ledger: Ledger) async {
         let value = (account ? accountName : categoryName).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy, model.selected == ledger, (1...50).contains(value.utf16.count) else { return }
+        guard !busy, model.selected == ledger, (1...(account ? 50 : 12)).contains(value.utf16.count) else { return }
         busy = true
         defer { busy = false }
         do {
+            try await model.requireWritable(ledger)
             if account {
                 let item = try await model.repository.createCash(value, ledger: ledger)
                 options?.accounts.append(item)
-                draft.accountId = item.id
+                if draft.kind == .transfer && !draft.accountId.isEmpty { draft.targetAccountId = item.id }
+                else { draft.accountId = item.id }
                 await model.refreshBalances()
             } else {
                 let item = try await model.repository.createCategory(value, kind: draft.kind, ledger: ledger)
@@ -65,6 +71,11 @@ final class EntryEditorModel {
         busy = true
         error = nil
         defer { busy = false }
+        do { try await model.requireWritable(ledger) }
+        catch {
+            self.error = error.localizedDescription
+            return false
+        }
         do {
             try await model.repository.save(body, original: original, ledger: ledger)
             await model.entriesChanged(in: ledger)

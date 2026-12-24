@@ -1,0 +1,205 @@
+import SwiftUI
+import WebKit
+
+struct DirectoryEditor: View {
+    let kind: DirectoryKind
+    let icons: [BusinessIcon]
+    let options: AccountOptions?
+    let rows: [DirectoryItem]
+    @State var draft: DirectoryDraft
+    let save: (Data) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var error: String?
+    @State private var busy = false
+
+    private var option: AccountOptions.Kind? {
+        options?.accountTypes.first { $0.value == draft.accountType }
+    }
+
+    private var available: [BusinessIcon] {
+        icons.filter { icon in
+            guard icon.isEnabled else { return false }
+            guard let options else { return true }
+            return options.accountIcons.contains {
+                $0.key == icon.iconKey && $0.supportedTypes.contains(draft.accountType)
+            }
+        }
+    }
+
+    var body: some View {
+        Form {
+            if let error { Text(error).foregroundStyle(.red) }
+            Section {
+                TextField("名称（最多 \(kind.nameLimit) 个字符）", text: $draft.name)
+                HStack {
+                    if let icon = icons.first(where: { $0.iconKey == draft.icon }) {
+                        DirectoryIcon(icon: icon)
+                    }
+                    Picker("图标", selection: $draft.icon) {
+                        if !available.contains(where: { $0.iconKey == draft.icon }) {
+                            Text(draft.icon.isEmpty ? "默认" : "原图标").tag(draft.icon)
+                        }
+                        ForEach(available) { icon in Text(icon.iconName).tag(icon.iconKey) }
+                    }
+                }
+            }
+            switch kind {
+            case .account: accountFields
+            case .category: categoryFields
+            case .project:
+                Section("项目周期") {
+                    dateField("开始日期", $draft.start)
+                    dateField("结束日期", $draft.end)
+                    if draft.item != nil { Toggle("归档", isOn: $draft.archived) }
+                }
+            default: EmptyView()
+            }
+            if kind == .account || kind == .project || kind == .category {
+                TextField("备注", text: $draft.remark, axis: .vertical)
+            }
+        }
+        .navigationTitle((draft.item == nil ? "新增" : "编辑") + kind.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                if busy { ProgressView() }
+                else {
+                    Button("保存") { Task { await submit() } }
+                        .disabled(!(1...kind.nameLimit).contains(draft.name.trimmed.count)
+                                  || (kind == .member && draft.icon.isEmpty))
+                }
+            }
+        }
+        .onAppear {
+            if draft.item == nil && draft.icon.isEmpty && kind != .account {
+                draft.icon = (available.first(where: \.isDefault) ?? available.first)?.iconKey ?? ""
+            }
+        }
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
+    }
+
+    private var categoryFields: some View {
+        Section {
+            Picker("类型", selection: $draft.categoryType) {
+                Text("支出").tag(EntryKind.expense)
+                Text("收入").tag(EntryKind.income)
+            }.disabled(draft.item != nil)
+            if draft.categoryType == .expense, draft.item?.children?.isEmpty != false {
+                Picker("上级分类", selection: $draft.parent) {
+                    Text("无（一级分类）").tag("")
+                    ForEach(rows.filter { $0.categoryType == .expense && $0.id != draft.item?.id }) {
+                        Text($0.name).tag($0.id)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var accountFields: some View {
+        let locked = draft.item?.hasTransactions == true
+        Section("账户属性") {
+            Picker("类型", selection: $draft.accountType) {
+                ForEach(options?.accountTypes ?? [], id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .disabled(locked)
+            .onChange(of: draft.accountType) { _, _ in
+                draft.subtype = option?.subTypes.first?.value ?? 0
+                draft.icon = ""
+            }
+            if let option {
+                if !option.subTypes.isEmpty {
+                    Picker("子类型", selection: $draft.subtype) {
+                        ForEach(option.subTypes, id: \.value) { Text($0.label).tag($0.value) }
+                    }
+                }
+                if option.defaultNature == nil {
+                    Picker("性质", selection: $draft.nature) {
+                        Text("资产").tag(1)
+                        Text("负债").tag(2)
+                    }.disabled(locked)
+                }
+                let liability = (option.defaultNature ?? draft.nature) == 2
+                LabeledContent(liability ? "初始欠款（元）" : "初始余额（元）") {
+                    TextField("0.00", text: $draft.balance).keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing).disabled(locked)
+                }
+                if locked { Text("任一账本已有流水，类型、性质和初始金额不可修改。").font(.caption) }
+                if option.supportsInstitution { TextField("金融机构", text: $draft.institution) }
+                if option.subTypes.first(where: { $0.value == draft.subtype })?.supportsLast4 == true {
+                    TextField("账号后四位", text: $draft.last4).keyboardType(.numberPad)
+                }
+                if option.supportsCreditLimit {
+                    TextField("信用额度（元）", text: $draft.limit).keyboardType(.decimalPad)
+                }
+            }
+            Toggle("计入净资产", isOn: $draft.netWorth)
+            if draft.item != nil { Toggle("启用账户", isOn: $draft.enabled) }
+        }
+    }
+
+    @ViewBuilder private func dateField(_ title: String, _ text: Binding<String>) -> some View {
+        let date = Binding<Date>(
+            get: { LedgerTime.parse(text.wrappedValue + "T12:00:00+08:00") ?? Date() },
+            set: { text.wrappedValue = LedgerTime.label($0, format: "yyyy-MM-dd") })
+        Toggle(title, isOn: Binding(get: { !text.wrappedValue.isEmpty }, set: { enabled in
+            text.wrappedValue = enabled ? LedgerTime.label(Date(), format: "yyyy-MM-dd") : ""
+        }))
+        if !text.wrappedValue.isEmpty {
+            DatePicker(title, selection: date, displayedComponents: .date)
+                .environment(\.timeZone, LedgerTime.zone)
+        }
+    }
+
+    private func submit() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do { try await save(draft.body(kind, icons: icons, option: option)) }
+        catch { self.error = error.localizedDescription }
+    }
+}
+
+struct DirectoryIcon: View {
+    let icon: BusinessIcon
+
+    var body: some View {
+        SVGImage(content: icon.standaloneSVG)
+            .id(icon.id)
+            .frame(width: 30, height: 30)
+            .allowsHitTesting(false)
+            .accessibilityLabel(icon.iconName)
+    }
+}
+
+private extension BusinessIcon {
+    // The catalog sanitizer strips URL attributes, including the SVG namespace.
+    var standaloneSVG: String {
+        guard !svgContent.contains("xmlns="), let tag = svgContent.range(of: "<svg") else { return svgContent }
+        return svgContent.replacingCharacters(in: tag, with: #"<svg xmlns="http://www.w3.org/2000/svg""#)
+    }
+}
+
+// Render catalog SVGs in image context with scripting and external requests disabled.
+private struct SVGImage: UIViewRepresentable {
+    let content: String
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.isOpaque = false
+        view.scrollView.isScrollEnabled = false
+        let payload = Data(content.utf8).base64EncodedString()
+        view.loadHTMLString("""
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:">
+            <body marginwidth="0" marginheight="0"><img width="30" height="30" src="data:image/svg+xml;base64,\(payload)">
+            """, baseURL: nil)
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {}
+}
