@@ -4,14 +4,32 @@ Swift 6、SwiftUI、iOS 17+，使用 Xcode 16 的同步目录。打开 `Kethe.xc
 
 ## 快速记账与隐私
 
-- 为 Kethe 和 KetheWidget 选择同一开发团队，扩展的 Bundle ID 保持为主应用 ID 加 `.widget`。两个目标均需启用 App Groups，注册项目级 `WIDGET_GROUP` 对应的组。Debug 默认使用 `group.com.kethe.ios.debug`，Release 使用 `group.com.kethe.ios`。
+- 为 Kethe 和 KetheWidget 选择同一开发团队，扩展的 Bundle ID 保持为主应用 ID 加 `.widget`。两个目标均需启用 App Groups，注册项目级 `WIDGET_GROUP` 对应的组。Debug 默认使用 `group.com.qyhever.kethe.debug`，Release 使用 `group.com.qyhever.kethe`。
 - 桌面和锁屏小组件通过 `kethe-debug://record`（Release 为 `kethe://record`）进入应用。Siri、快捷指令和操作按钮可使用“记一笔”快捷指令。入口仅打开表单，需登录、解锁、选择账本并核对后确认。选择账本会同步切换首页账本。
 - 在个人页的“隐私与提醒”配置设备级应用锁、桌面金额和每日提醒。金额默认隐藏，主动开启后共享本月收入、支出与更新时间，切换账本或退出时清除旧快照。WidgetKit 的刷新时间由系统调度。提醒按设备当地时间重复，不包含账务信息，退出后仍按设备设置提醒。
 - 真机回归需覆盖后台遮挡（含弹窗）、验证取消、冷启动、归档账本、停用账户、切换用户、跨月快照和关闭提醒。Windows 上未进行 Apple 平台构建和运行验证。
 
 ## 接口配置
 
-在 Kethe 目标的 Build Settings 中分别设置 Debug 和 Release 的 `API_BASE_URL`。默认的 `.invalid` 域名仅作占位，客户端会拒绝发送请求。填写真机能访问的完整 HTTPS 根地址，包含网关前缀，例如 `https://<测试域名>/kethe/api`。直连 NestJS 的 HTTPS 反向代理使用实际映射的前缀，例如 `/api`。无需 H5 的 Vite 代理。真机签名需选择自己的 Team 和可用的 Bundle Identifier。
+在 Kethe 目标的 Build Settings 中分别设置 Debug 和 Release 的 `API_BASE_URL`。当前两种配置均连接生产接口 `https://kethe.qyhever.com/kethe/api`，调试写入会影响真实数据。填写真机能访问的完整 HTTPS 根地址，包含网关前缀，例如 `https://<测试域名>/kethe/api`。直连 NestJS 的 HTTPS 反向代理使用实际映射的前缀，例如 `/api`。无需 H5 的 Vite 代理。真机签名需选择自己的 Team 和可用的 Bundle Identifier。
+
+## 打包与使用无签名 IPA
+
+在 macOS 上安装完整的 Xcode 和 iOS SDK，确保终端能运行 `xcodebuild -version`。脚本已在 Xcode 16.4 上验证。打包时无需连接设备或配置签名证书。
+
+[打包脚本](./build-unsigned-ipa.sh) 使用 Release 配置构建 iOS 真机包，包含主应用和小组件。当前 Release 默认连接生产接口。如需使用测试环境，请先按 [接口配置](#接口配置) 修改 Release 的 `API_BASE_URL`。
+
+在仓库根目录执行以下命令。
+
+```bash
+./kethe-ios/build-unsigned-ipa.sh
+```
+
+如果已进入 `kethe-ios/` 目录，直接执行 `./build-unsigned-ipa.sh` 即可。
+
+脚本会检查主应用和小组件的可执行文件、签名状态及 IPA 压缩包完整性。全部通过后，终端会显示产物路径 `kethe-ios/build/Kethe-unsigned.ipa`。再次打包成功后会覆盖同名文件。
+
+**无签名 IPA 不能直接安装到普通 iPhone。** 请使用支持应用扩展的签名工具，为 `KetheWidget.appex` 和 `Kethe.app` 分别配置匹配的描述文件，先签小组件，再签主应用。两个目标需使用同一开发团队和同一个 App Group。若要使用通行密钥，还需为主应用配置 [关联域名](#通行密钥)。签名完成后，将重签名后的 IPA 安装到符合描述文件要求的 iOS 17 或更高版本设备上。
 
 ## 接口与状态
 
@@ -38,7 +56,7 @@ Swift 6、SwiftUI、iOS 17+，使用 Xcode 16 的同步目录。打开 `Kethe.xc
 
 ## 通行密钥
 
-1. Debug 和 Release 分别设置 `PASSKEY_RP_ID` 为 H5 站点的主机名，例如 `app.example.org`。对应后端设置 `PASSKEY_ORIGIN=https://app.example.org`，使用标准 HTTPS 端口。API 地址单独配置。保留 `.invalid` 时隐藏通行密钥入口。
+1. Release 的 `PASSKEY_RP_ID` 为 `kethe.qyhever.com`，Debug 保留 `test.kethe.invalid`。生产后端设置 `PASSKEY_ORIGIN=https://kethe.qyhever.com`，使用标准 HTTPS 端口。API 地址单独配置。保留 `.invalid` 时隐藏通行密钥入口。
 2. 在 App ID 和签名配置中启用 Associated Domains。`Kethe.entitlements` 使用 `webcredentials:$(PASSKEY_RP_ID)`。在对应域名的 `/.well-known/apple-app-site-association` 提供以下 JSON，替换为真实的 App ID 前缀与该环境 Bundle ID。参考 [Apple 通行密钥文档](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys)。
 
 ```json
