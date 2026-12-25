@@ -73,18 +73,7 @@ private struct RecentRow: View {
 
     private var icon: (name: String, tint: Color) {
         if entry.transactionType == .transfer { return ("arrow.left.arrow.right", Theme.muted) }
-        switch entry.iconKey ?? "" {
-        case "food", "breakfast", "lunch", "dinner", "drinks", "dessert", "snack", "fruit":
-            return ("fork.knife", .orange)
-        case "transport", "bus", "train", "railway": return ("tram", Theme.blue)
-        case "taxi", "fuel", "private-car": return ("car", Theme.blue)
-        case "shopping", "shopping-other", "cart", "clothes": return ("bag", .purple)
-        case "housing", "rent", "utilities": return ("house", .teal)
-        case "entertainment", "movie", "music": return ("headphones", .pink)
-        case "salary": return ("creditcard", Theme.blue)
-        case "part-time": return ("briefcase", .teal)
-        default: return (entry.transactionType == .income ? "plus.circle" : "tag", Theme.blue)
-        }
+        return CategoryTile.symbol(entry.iconKey, kind: entry.transactionType)
     }
 
     private var subtitle: String {

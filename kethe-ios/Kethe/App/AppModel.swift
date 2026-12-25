@@ -81,11 +81,11 @@ final class AppModel {
         await prepareOfflineOptions(for: ledger)
     }
 
-    func prepareOfflineOptions(for ledger: Ledger) async {
+    func prepareOfflineOptions(for ledger: Ledger, force: Bool = false) async {
         guard !ledger.isArchived, let key = preferenceKey, selected == ledger else { return }
         let session = repository.session
         let cacheKey = key + ".options." + ledger.id
-        if let (_, updated) = try? repository.offline.read(EntryOptions.self, key: cacheKey),
+        if !force, let (_, updated) = try? repository.offline.read(EntryOptions.self, key: cacheKey),
            updated.timeIntervalSinceNow > -3600 { return }
         guard let options = try? await repository.options(ledger),
               session == repository.session, key == preferenceKey, !Task.isCancelled else { return }

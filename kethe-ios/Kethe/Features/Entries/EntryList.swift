@@ -31,6 +31,8 @@ struct EntryList: View {
     @FocusState private var focused: Bool
     @State private var keyword = ""
     @State private var filter: EntryFilter?
+    @State private var detailID: String?
+    @State private var recording = false
     @State private var filtering = false
     @State private var csv: SharedCSV?
     @State private var downloadedQuery: EntryQuery?
@@ -101,11 +103,8 @@ struct EntryList: View {
                 }
             }
             ForEach(items) { item in
-                NavigationLink {
-                    EntryDetail(model: model, ledger: ledger, id: item.id)
-                } label: {
-                    EntryRow(item: item)
-                }
+                Button { detailID = item.id } label: { EntryRow(item: item) }
+                    .buttonStyle(.plain).accessibilityIdentifier("entry." + item.id)
             }
             if loading {
                 LoadingView()
@@ -120,6 +119,11 @@ struct EntryList: View {
         .navigationTitle(ledger.name + " · 流水")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if !ledger.isArchived && model.selected == ledger {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("新增流水", systemImage: "plus") { focused = false; recording = true }
+                }
+            }
             if searching {
                 ToolbarItem(placement: .principal) {
                     HStack {
@@ -140,6 +144,12 @@ struct EntryList: View {
             }
         }
         .onAppear { if searching { focused = true } }
+        .navigationDestination(item: $detailID) { id in
+            EntryDetail(model: model, ledger: ledger, id: id, editOnOpen: !ledger.isArchived)
+        }
+        .sheet(isPresented: $recording) {
+            NavigationStack { EntryEditor(model: model, ledger: ledger, original: nil) }
+        }
         .sheet(isPresented: $filtering) {
             EntryFilters(repository: model.repository, ledger: ledger, draft: scope) {
                 if searching { keyword = $0.keyword }

@@ -8,9 +8,12 @@ final class FixtureStore: TokenStore {
     func remove() {}
 }
 
-// One in-memory expense for the UI test. Unknown requests never reach the network.
+// In-memory ledger for recording tests. Unknown requests never reach the network.
 actor RecordingFixture: Transport {
-    private var entry: [String: Any]?
+    private var entries: [[String: Any]] = []
+    private var nextID = 9
+    private let names = ["1": "现金", "2": "银行卡"]
+    private let categories = ["2": "测试餐饮", "3": "午餐", "4": "工资", "5": "交通", "6": "地铁"]
     private var homeSample: [String: Any] {
         let start = LedgerTime.calendar.startOfDay(for: Date())
         func row(_ id: String, _ icon: String, _ name: String, _ account: String, _ note: String,
@@ -34,9 +37,19 @@ actor RecordingFixture: Transport {
 
     func send(_ request: URLRequest) async throws -> (Data, Int) {
         let archived = request.url?.query?.contains("ledgerId=2") == true
-        let visible = archived ? nil : entry
-        let amount = visible?["amount"] as? String ?? "0"
-        let summary = ["income": "0", "expense": amount, "balance": amount == "0" ? "0" : "-" + amount]
+        let visible = archived ? [] : entries
+        var income = 0
+        var expense = 0
+        var balances = [String: Int]()
+        for row in visible {
+            let amount = Int(row["amount"] as? String ?? "") ?? 0
+            let kind = row["transactionType"] as? Int
+            if kind == 1 { expense += amount }
+            if kind == 2 { income += amount }
+            if let id = row["accountId"] as? String { balances[id, default: 0] += kind == 2 ? amount : -amount }
+            if let id = row["targetAccountId"] as? String { balances[id, default: 0] += amount }
+        }
+        let summary = ["income": String(income), "expense": String(expense), "balance": String(income - expense)]
         let result: Any
         switch request.url?.path {
         case "/user/me": result = ["id": 1]
@@ -44,18 +57,29 @@ actor RecordingFixture: Transport {
             result = [["id": "1", "name": "测试账本", "isDefault": true, "isArchived": false],
                       ["id": "2", "name": "历史账本", "isDefault": false, "isArchived": true]]
         case "/accounts":
-            result = [["id": "1", "name": "现金", "currency": "CNY", "isEnabled": true,
-                       "currentBalance": summary["balance"]!]]
+            result = ["1", "2"].map { id -> [String: Any] in
+                ["id": id, "name": names[id]!, "currency": "CNY", "isEnabled": true,
+                 "currentBalance": String(balances[id, default: 0])]
+            }
+        case "/icons": result = ["items": [String]()]
         case "/categories":
-            result = [["id": "2", "name": "测试餐饮", "categoryType": 1, "isEnabled": true]]
+            func node(_ id: String, _ icon: String, parent: String? = nil,
+                      children: [[String: Any]] = []) -> [String: Any] {
+                var row: [String: Any] = ["id": id, "name": categories[id]!, "categoryType": id == "4" ? 2 : 1,
+                                          "iconKey": icon, "isEnabled": true, "children": children]
+                row["parentId"] = parent
+                return row
+            }
+            result = [node("2", "food", children: [node("3", "lunch", parent: "2")]),
+                      node("5", "transport", children: [node("6", "train", parent: "5")]), node("4", "salary")]
         case "/members", "/merchants", "/expense-projects": result = [String]()
         case "/dashboard/overview" where !archived && ProcessInfo.processInfo.arguments.contains("-HomeSample"):
             result = homeSample
         case "/dashboard/overview":
             result = ["month": summary, "week": summary, "today": summary,
-                      "recent": ["list": [visible].compactMap { $0 }]] as [String: Any]
+                      "recent": ["list": visible]] as [String: Any]
         case "/transactions/query":
-            let rows = [visible].compactMap { $0 }
+            let rows = visible
             result = ["list": rows, "total": rows.count, "currentPage": 1, "pageSize": 30] as [String: Any]
         case "/reports/account-transactions", "/reports/categories":
             result = ["list": [String]()]
@@ -67,21 +91,27 @@ actor RecordingFixture: Transport {
             }
             bill["categories"] = ["income": ["list": [String]()], "expense": ["list": [String]()]]
             bill["dailyTrend"] = [String]()
-            bill["months"] = [String]()
+            let month = LedgerTime.label(Date(), format: "yyyy-MM")
+            bill["months"] = bill["year"] as? String == String(month.prefix(4))
+                ? [["period": month, "income": String(income), "expense": String(expense)]] : []
             result = bill
-        case "/transactions", "/transactions/9":
-            if request.httpMethod == "DELETE" {
-                entry = nil
+        case let path? where path == "/transactions" || path.hasPrefix("/transactions/"):
+            let id = path == "/transactions" ? String(nextID) : request.url!.lastPathComponent
+            let index = entries.firstIndex { $0["id"] as? String == id }
+            if request.httpMethod == "DELETE", let index {
+                entries.remove(at: index)
                 result = NSNull()
             } else if let data = request.httpBody,
                       var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                body["id"] = "9"
+                body["id"] = id
                 body["ledgerId"] = "1"
-                body["accountName"] = "现金"
-                body["categoryName"] = "测试餐饮"
-                entry = body
+                body["accountName"] = names[body["accountId"] as? String ?? ""]
+                body["targetAccountName"] = names[body["targetAccountId"] as? String ?? ""]
+                body["categoryName"] = categories[body["categoryId"] as? String ?? ""]
+                if let index { entries[index] = body }
+                else { entries.insert(body, at: 0); nextID += 1 }
                 result = body
-            } else if let entry { result = entry }
+            } else if let index { result = entries[index] }
             else { throw APIError.invalidResponse }
         default: throw APIError.invalidResponse
         }

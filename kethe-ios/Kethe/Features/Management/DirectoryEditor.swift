@@ -7,6 +7,7 @@ struct DirectoryEditor: View {
     let options: AccountOptions?
     let rows: [DirectoryItem]
     @State var draft: DirectoryDraft
+    var showEntries: (() -> Void)? = nil
     let save: (Data) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
@@ -29,23 +30,15 @@ struct DirectoryEditor: View {
     var body: some View {
         Form {
             if let error { Text(error).foregroundStyle(.red) }
-            Section {
-                TextField("名称（最多 \(kind.nameLimit) 个字符）", text: $draft.name)
-                HStack {
-                    if let icon = icons.first(where: { $0.iconKey == draft.icon }) {
-                        DirectoryIcon(icon: icon)
-                    }
-                    Picker("图标", selection: $draft.icon) {
-                        if !available.contains(where: { $0.iconKey == draft.icon }) {
-                            Text(draft.icon.isEmpty ? "默认" : "原图标").tag(draft.icon)
-                        }
-                        ForEach(available) { icon in Text(icon.iconName).tag(icon.iconKey) }
-                    }
+            if kind == .category { categoryFields }
+            else {
+                Section {
+                    TextField("名称（最多 \(kind.nameLimit) 个字符）", text: $draft.name)
+                    iconPicker
                 }
             }
             switch kind {
             case .account: accountFields
-            case .category: categoryFields
             case .project:
                 Section("项目周期") {
                     dateField("开始日期", $draft.start)
@@ -54,17 +47,21 @@ struct DirectoryEditor: View {
                 }
             default: EmptyView()
             }
-            if kind == .account || kind == .project || kind == .category {
+            if kind == .account || kind == .project {
                 TextField("备注", text: $draft.remark, axis: .vertical)
             }
         }
-        .navigationTitle((draft.item == nil ? "新增" : "编辑") + kind.title)
+        .scrollContentBackground(kind == .category ? .hidden : .automatic)
+        .background(kind == .category ? Theme.canvas : Color.clear)
+        .navigationTitle(kind == .category && draft.item != nil
+                         ? (draft.item?.parentId == nil ? "编辑一级分类" : "编辑二级分类")
+                         : (draft.item == nil ? "新增" : "编辑") + kind.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 if busy { ProgressView() }
-                else {
+                else if kind != .category {
                     Button("保存") { Task { await submit() } }
                         .disabled(!(1...kind.nameLimit).contains(draft.name.trimmed.count)
                                   || (kind == .member && draft.icon.isEmpty))
@@ -80,21 +77,51 @@ struct DirectoryEditor: View {
         .interactiveDismissDisabled(busy)
     }
 
-    private var categoryFields: some View {
-        Section {
-            Picker("类型", selection: $draft.categoryType) {
-                Text("支出").tag(EntryKind.expense)
-                Text("收入").tag(EntryKind.income)
-            }.disabled(draft.item != nil)
-            if draft.categoryType == .expense, draft.item?.children?.isEmpty != false {
-                Picker("上级分类", selection: $draft.parent) {
-                    Text("无（一级分类）").tag("")
-                    ForEach(rows.filter { $0.categoryType == .expense && $0.id != draft.item?.id }) {
-                        Text($0.name).tag($0.id)
-                    }
+    private var iconPicker: some View {
+        HStack {
+            if let icon = icons.first(where: { $0.iconKey == draft.icon }) { DirectoryIcon(icon: icon) }
+            Picker("图标", selection: $draft.icon) {
+                if !available.contains(where: { $0.iconKey == draft.icon }) {
+                    Text(draft.icon.isEmpty ? "默认" : "原图标").tag(draft.icon)
                 }
+                ForEach(available) { icon in Text(icon.iconName).tag(icon.iconKey) }
             }
         }
+    }
+
+    @ViewBuilder private var categoryFields: some View {
+        let tree = CategoryTree(rows, kind: draft.categoryType)
+        let locked = draft.item?.children?.isEmpty == false || draft.categoryType == .income
+        Section {
+            Picker("上级分类", selection: $draft.parent) {
+                Text("无（一级分类）").tag("")
+                ForEach(tree.roots.filter { $0.id != draft.item?.id }) { Text($0.name).tag($0.id) }
+            }
+            .disabled(locked)
+            .onChange(of: draft.parent) { _, id in
+                let siblings = id.isEmpty ? tree.roots : tree.node(id)?.children ?? []
+                draft.sortOrder = String((siblings.compactMap(\.sortOrder).max() ?? 0) + 1)
+            }
+            LabeledContent("分类名称") {
+                TextField("最多 12 个字符", text: $draft.name).multilineTextAlignment(.trailing)
+            }
+            iconPicker
+            LabeledContent("排序") {
+                TextField("非负整数", text: $draft.sortOrder).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+            }
+            LabeledContent("备注") {
+                TextField("选填，最多 50 个字符", text: $draft.remark, axis: .vertical).multilineTextAlignment(.trailing)
+            }
+        } footer: {
+            if locked {
+                Text(draft.categoryType == .income ? "当前服务仅支持新增一级收入分类。" : "已有子分类，不能更改上级。")
+            }
+        }
+        .listRowBackground(Theme.surface)
+        Button { Task { await submit() } } label: {
+            Text("保存").frame(maxWidth: .infinity, minHeight: 48)
+        }.buttonStyle(EntryActionStyle(primary: true)).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+        if draft.item != nil, let showEntries { Button("查看关联流水", action: showEntries) }
     }
 
     @ViewBuilder private var accountFields: some View {

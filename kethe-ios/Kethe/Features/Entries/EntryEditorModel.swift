@@ -16,8 +16,44 @@ final class EntryEditorModel {
     private(set) var candidates: [Entry]?
     private(set) var count = 0
 
-    var categories: [Choice] {
-        options?.categories.filter { $0.categoryType == draft.kind }.flatMap(\.choices) ?? []
+    private var baseline: EntryDraft?
+    private var submitted = false
+    private var lastNotice: String?
+    var notice: String? { dirty ? nil : lastNotice }
+
+    var dirty: Bool {
+        guard let baseline else { return false }
+        return draft != baseline || !accountName.isEmpty || !categoryName.isEmpty
+    }
+
+    var tree: CategoryTree<Category> {
+        CategoryTree(options?.categories ?? [], kind: draft.kind)
+    }
+
+    func changeKind(_ kind: EntryKind) {
+        guard draft.kind != kind else { return }
+        lastNotice = nil
+        draft.kind = kind
+        draft.categoryId = tree.roots.first?.id ?? ""
+        categoryName = ""
+        if kind == .transfer { selectSource(draft.accountId) }
+    }
+
+    func selectSource(_ id: String) {
+        draft.accountId = id
+        if draft.kind == .transfer && (draft.targetAccountId == id || draft.targetAccountId.isEmpty) {
+            draft.targetAccountId = options?.accounts.first { $0.id != id }?.id ?? ""
+        }
+    }
+
+    private func reset() {
+        draft = EntryDraft()
+        draft.accountId = options?.accounts.first?.id ?? ""
+        draft.categoryId = tree.roots.first?.id ?? ""
+        baseline = draft
+        accountName = ""
+        categoryName = ""
+        lastCreate = nil
     }
 
     var valid: Bool {
@@ -27,7 +63,7 @@ final class EntryEditorModel {
         if draft.kind == .transfer {
             return options.accounts.contains { $0.id == draft.targetAccountId }
         }
-        return categories.contains { $0.id == draft.categoryId }
+        return tree.node(draft.categoryId) != nil
     }
 
     func load(_ repo: Repository, ledger: Ledger, original: Entry?) async {
@@ -53,8 +89,9 @@ final class EntryEditorModel {
                 cachedAt = cached.1
             }
             session = origin
-            if original == nil { draft.accountId = result.accounts.first?.id ?? "" }
             options = result
+            if original == nil { reset() }
+            else { baseline = draft }
             error = nil
         } catch { self.error = error.localizedDescription }
     }
@@ -82,12 +119,22 @@ final class EntryEditorModel {
         } catch { self.error = error.localizedDescription }
     }
 
-    func save(model: AppModel, ledger: Ledger, original: Entry?, quick: Bool = false) async -> Bool {
-        guard session == model.repository.session, !busy, pending == nil, model.selected == ledger, valid,
+    func save(model: AppModel, ledger: Ledger, original: Entry?, quick: Bool = false, more: Bool = false) async -> Bool {
+        guard session == model.repository.session, !busy, !submitted, pending == nil, model.selected == ledger, valid,
               var body = EntryBody(draft) else { return false }
         busy = true
         error = nil
         defer { busy = false }
+        lastNotice = nil
+        func finish(_ message: String) -> Bool {
+            if more && original == nil && !quick {
+                reset()
+                lastNotice = message
+            } else {
+                submitted = true
+            }
+            return true
+        }
         let canQueue = original == nil && !quick && draft.kind != .transfer
         do {
             do {
@@ -101,7 +148,8 @@ final class EntryEditorModel {
             if canQueue {
                 let id = try model.outbox.enqueue(body, amount: draft.amount, ledger: ledger, repo: model.repository)
                 await model.outbox.sync(model, only: id)
-                return true
+                let queued = model.outbox.items.first { $0.id == id }
+                return finish(queued?.receipt != nil ? "已保存" : queued?.issue ?? "已保存在本机，待同步")
             }
             if quick {
                 let accounts = try await model.repository.accounts()
@@ -130,7 +178,7 @@ final class EntryEditorModel {
             }
             try await model.repository.save(body, original: original, ledger: ledger)
             await model.entriesChanged(in: ledger)
-            return true
+            return finish("已保存")
         } catch {
             if EntryError.needsCheck(error) {
                 pending = body

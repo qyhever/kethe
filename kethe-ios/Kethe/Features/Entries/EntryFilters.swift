@@ -120,13 +120,7 @@ struct EntryFilters: View {
                     Section("关联资料") {
                         picker("账户", $draft.account, options.accounts.map { Choice(id: $0.id, name: $0.name) })
                         if draft.kind != .transfer {
-                            picker("分类", $draft.category, options.categories.filter {
-                                draft.kind == nil || $0.categoryType == draft.kind
-                            }.flatMap { parent in
-                                [Choice(id: parent.id, name: parent.name)] + (parent.children ?? []).map {
-                                    Choice(id: $0.id, name: parent.name + " / " + $0.name)
-                                }
-                            })
+                            picker("分类", $draft.category, CategoryTree(options.categories, kind: draft.kind).choices)
                             picker("成员", $draft.member, options.members)
                             picker("商家", $draft.merchant, options.merchants)
                             picker("消费项目", $draft.project, options.projects)

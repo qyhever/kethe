@@ -132,6 +132,7 @@ final class RecordingUITests: XCTestCase {
         }
         alert.buttons["取消"].tap()
         tap("取消")
+        tap("放弃修改")
         XCTAssertTrue(app.staticTexts["还没有流水"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.buttons["recent.9"].exists)
     }
@@ -157,22 +158,104 @@ final class RecordingUITests: XCTestCase {
         tap("记一笔")
         for digit in ["3", "5", ".", "2"] { tap("amount." + digit) }
         tap("entry.category")
-        tap("测试餐饮")
+        tap("午餐")
         tap("保存")
         let recent = app.buttons["recent.9"]
         XCTAssertTrue(recent.waitForExistence(timeout: 6))
         XCTAssertTrue(recent.label.contains("35.20"))
         recent.tap()
-        XCTAssertTrue(app.navigationBars["编辑流水"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.navigationBars["测试账本 · 编辑流水"].waitForExistence(timeout: 6))
         tap("清空")
         tap("amount.3")
         tap("amount.0")
         tap("保存")
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '30.00'"))
-            .firstMatch.waitForExistence(timeout: 6))
+        XCTAssertTrue(recent.waitForExistence(timeout: 6))
+        XCTAssertTrue(recent.label.contains("30.00"))
+        recent.tap()
         tap("删除流水")
         tap("确认删除")
         XCTAssertTrue(app.staticTexts["还没有流水"].waitForExistence(timeout: 6))
         XCTAssertFalse(recent.exists)
+    }
+
+    @MainActor
+    func testCategoryAndTallyAppearance() {
+        continueAfterFailure = false
+        for style in ["Light", "Dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-KetheUITesting", "-HomeSample", "-AppleLanguages", "(zh-Hans)", "-" + style]
+            app.launch()
+            func tap(_ label: String) {
+                let button = app.buttons[label].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+                button.tap()
+            }
+            func capture(_ name: String) {
+                let image = XCTAttachment(screenshot: app.screenshot())
+                image.name = name + "-" + style
+                image.lifetime = .keepAlways
+                add(image)
+            }
+            tap("记一笔")
+            XCTAssertTrue(app.buttons["entry.category"].waitForExistence(timeout: 6))
+            capture("Tally")
+            tap("取消")
+            tap("我的")
+            tap("账本与资料管理")
+            tap("分类")
+            XCTAssertTrue(app.buttons["午餐"].waitForExistence(timeout: 6))
+            capture("Categories")
+            tap("收起测试餐饮")
+            XCTAssertFalse(app.buttons["午餐"].exists)
+            tap("展开测试餐饮")
+            tap("午餐")
+            XCTAssertTrue(app.navigationBars["编辑二级分类"].waitForExistence(timeout: 6))
+            tap("取消")
+            tap("管理")
+            tap("排序测试餐饮")
+            tap("下移")
+            // The fixture rejects sorting to exercise rollback and retry.
+            XCTAssertTrue(app.buttons["重试"].waitForExistence(timeout: 6))
+            tap("重试")
+            XCTAssertTrue(app.buttons["测试餐饮"].waitForExistence(timeout: 6))
+            XCTAssertLessThan(app.buttons["测试餐饮"].frame.minY, app.buttons["交通"].frame.minY)
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testBillMonthAndContinuousEntry() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        func tap(_ label: String) {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+            button.tap()
+        }
+        tap("账单")
+        tap("记一笔")
+        tap("amount.8")
+        tap("entry.category")
+        tap("午餐")
+        tap("再记一笔")
+        XCTAssertTrue(app.staticTexts["已保存"].waitForExistence(timeout: 6))
+        tap("amount.2")
+        tap("保存")
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        formatter.dateFormat = "yyyy-MM"
+        tap("bill." + formatter.string(from: Date()))
+        tap("entry.9")
+        tap("删除流水")
+        tap("确认删除")
+        XCTAssertTrue(app.staticTexts["共 1 笔"].waitForExistence(timeout: 6))
+        tap("新增流水")
+        tap("amount.1")
+        tap("取消")
+        tap("放弃修改")
+        XCTAssertTrue(app.staticTexts["共 1 笔"].waitForExistence(timeout: 6))
     }
 }

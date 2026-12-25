@@ -10,6 +10,7 @@ struct EntryDetail: View {
     @State private var entry: Entry?
     @State private var editing: Entry?
     @State private var error: String?
+    @State private var deleteAfterDismiss = false
     @State private var confirm = false
     @State private var busy = false
     @State private var checking = false
@@ -55,8 +56,20 @@ struct EntryDetail: View {
                 editing = entry
             }
         }
-        .sheet(item: $editing, onDismiss: { Task { await load() } }) { item in
-            NavigationStack { EntryEditor(model: model, ledger: ledger, original: item) }
+        .sheet(item: $editing, onDismiss: {
+            if deleteAfterDismiss, let entry {
+                deleteAfterDismiss = false
+                Task { await remove(entry) }
+            } else if editOnOpen {
+                dismiss()
+            } else {
+                Task { await load() }
+            }
+        }) { item in
+            NavigationStack {
+                EntryEditor(model: model, ledger: ledger, original: item,
+                            onDelete: { deleteAfterDismiss = true })
+            }
         }
     }
 

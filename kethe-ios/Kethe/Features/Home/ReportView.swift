@@ -13,6 +13,7 @@ struct ReportView: View {
         self.yearly = yearly
         _period = State(initialValue: ReportPeriod(Date(), yearly: yearly))
     }
+    @State private var selectedMonth: String?
     @State private var kind = EntryKind.expense
     private struct ReportRequest: Equatable {
         let period: ReportPeriod
@@ -50,6 +51,24 @@ struct ReportView: View {
                         details(period.label, EntryFilter(range: period.range))
                     }
                 }
+                if yearly && period.yearly {
+                    Section("月份 · 收入 · 支出 · 结余") {
+                        ForEach(result.points.reversed(), id: \.period) { point in
+                            Button { selectedMonth = point.period } label: {
+                                HStack {
+                                    Text("\(Int(point.period.suffix(2)) ?? 0)月")
+                                    Spacer()
+                                    Text(point.income.yuan.homeAmount).foregroundStyle(Theme.blue)
+                                    Text(point.expense.yuan.homeAmount).foregroundStyle(Theme.ink)
+                                    Text((point.income.yuan - point.expense.yuan).homeAmount).bold()
+                                        .foregroundStyle(Theme.ink)
+                                    Image(systemName: "chevron.right").font(.caption)
+                                }.font(.subheadline).monospacedDigit().lineLimit(1)
+                                    .minimumScaleFactor(0.6).privacySensitive()
+                            }.accessibilityIdentifier("bill." + point.period)
+                        }
+                    }
+                }
                 trend(result.points)
                 categories(result.categories)
                 accounts(result.accounts)
@@ -59,6 +78,11 @@ struct ReportView: View {
         }
         .navigationTitle(ledger.name + (yearly ? " · 账单" : " · 图表"))
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $selectedMonth) { month in
+            if let range = period.interval(month) {
+                details(month, EntryFilter(range: range))
+            }
+        }
         .task(id: current) {
             if loaded != current { await load() }
         }

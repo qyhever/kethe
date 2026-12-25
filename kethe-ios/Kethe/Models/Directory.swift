@@ -37,7 +37,8 @@ struct DirectoryItem: Decodable, Identifiable {
     let iconKey, iconId, remark: String?
     let isEnabled, isSystemDefault, hasTransactions: Bool?
     let categoryType: EntryKind?
-    let parentId: String?
+    let parentId, iconColor: String?
+    let sortOrder: Int?
     let children: [DirectoryItem]?
     let startDate, endDate: String?
     let isArchived: Bool?

@@ -15,42 +15,67 @@ struct DirectoryView: View {
     @State private var error: String?
     @State private var notice: String?
 
+    @State private var categoryType = EntryKind.expense
+    @State private var managing = false
+    @State private var expansions: [EntryKind: Set<String>] = [:]
+    @State private var linkedID: String?
+
     private var writable: Bool {
         model.selected == ledger && (kind == .account || !ledger.isArchived)
     }
 
     var body: some View {
-        List {
-            if let error { RetryView(message: error) { Task { await load() } } }
-            if let notice { Text(notice).foregroundStyle(.secondary) }
-            if busy { LoadingView() }
-            if kind == .account { Text("所有账本共用余额。关联流水仅显示“\(ledger.name)”。").font(.footnote) }
-            if !writable { Label("归档账本仅可查看", systemImage: "lock") }
-            if ready && rows.isEmpty { ContentUnavailableView("暂无\(kind.title)", systemImage: "tray") }
+        Group {
             if kind == .category {
-                categories(.expense)
-                categories(.income)
+                categories
             } else {
-                let items = byName ? rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : rows
-                ForEach(items) { item in row(item, siblings: items) }
+                List {
+                    status
+                    if ready && rows.isEmpty { ContentUnavailableView("暂无\(kind.title)", systemImage: "tray") }
+                    let items = byName ? rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : rows
+                    ForEach(items) { item in row(item, siblings: items) }
+                }
             }
         }
-        .navigationTitle(kind.title)
+        .navigationTitle(kind == .category ? "分类设置" : kind.title)
+        .navigationBarTitleDisplayMode(kind == .category ? .inline : .automatic)
         .toolbar {
-            if !kind.ordered {
-                Button(byName ? "默认排序" : "按名称排序") { byName.toggle() }
+            if kind == .category {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 2) {
+                        Text("分类设置").font(.headline)
+                        Text(ledger.name).font(.caption).foregroundStyle(Theme.muted)
+                    }
+                }
             }
-            if writable {
-                Button("新增", systemImage: "plus") { draft = DirectoryDraft() }
-                    .disabled(!ready || busy)
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if !kind.ordered {
+                    Button(byName ? "默认排序" : "按名称排序") { byName.toggle() }
+                }
+                if writable {
+                    Button(kind == .category ? "新增分类" : "新增", systemImage: "plus") {
+                        var new = DirectoryDraft()
+                        if kind == .category {
+                            new.categoryType = categoryType
+                            let siblings = CategoryTree(rows, kind: categoryType).roots
+                            new.sortOrder = String((siblings.compactMap(\.sortOrder).max() ?? 0) + 1)
+                        }
+                        draft = new
+                    }.disabled(!ready || busy)
+                }
             }
+        }
+        .navigationDestination(item: $linkedID) { id in
+            let name = CategoryTree(rows, kind: categoryType).node(id)?.name ?? kind.title
+            EntryList(model: model, ledger: ledger, link: EntryLink(kind: kind, id: id, name: name))
         }
         .disabled(busy)
         .task(id: model.changes) { await load() }
         .refreshable { await load() }
         .sheet(item: $draft) { initial in
             NavigationStack {
-                DirectoryEditor(kind: kind, icons: icons, options: options, rows: rows, draft: initial) { data in
+                DirectoryEditor(kind: kind, icons: icons, options: options, rows: rows, draft: initial,
+                                showEntries: { draft = nil; linkedID = initial.item?.id }) { data in
                     guard writable else { throw EntryError.readOnly }
                     if kind != .account { try await model.requireWritable(ledger) }
                     try await model.repository.saveDirectory(kind, ledger: ledger, id: initial.item?.id, body: data)
@@ -60,23 +85,45 @@ struct DirectoryView: View {
             }
         }
         .confirmationDialog(kind == .category
-            ? "默认、已有流水或包含子分类的分类将被停用，子分类也会停用。其他分类将删除。"
+            ? "移除“\(deleting?.name ?? "")”？默认、已有流水或包含子分类的分类将连同子分类停用。其他分类将删除。"
             : "确定删除“\(deleting?.name ?? "")”？此操作无法撤销。",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             titleVisibility: .visible, presenting: deleting) { item in
-                Button("确认删除", role: .destructive) { Task { await remove(item) } }
+                Button(kind == .category ? "确认移除" : "确认删除", role: .destructive) { Task { await remove(item) } }
             }
     }
 
-    private func categories(_ type: EntryKind) -> some View {
-        let parents = rows.filter { $0.categoryType == type }
-        return Section(type.title) {
-            ForEach(parents) { item in
-                row(item, siblings: parents)
-                let children = item.children ?? []
-                ForEach(children) { child in row(child, siblings: children).padding(.leading, 24) }
-            }
-        }
+    @ViewBuilder private var status: some View {
+        if let error { RetryView(message: error) { Task { await load() } } }
+        if let notice { Text(notice).foregroundStyle(.secondary) }
+        if busy { LoadingView() }
+        if kind == .account { Text("所有账本共用余额。关联流水仅显示“\(ledger.name)”。").font(.footnote) }
+        if !writable { Label("归档账本仅可查看", systemImage: "lock") }
+    }
+
+    private var categories: some View {
+        let tree = CategoryTree(rows, kind: categoryType)
+        let expanded = Binding(get: { expansions[categoryType] ?? tree.initialExpansion },
+                               set: { expansions[categoryType] = $0 })
+        return ScrollView {
+            VStack(spacing: 18) {
+                Picker("类型", selection: $categoryType) {
+                    Text("支出").tag(EntryKind.expense)
+                    Text("收入").tag(EntryKind.income)
+                }.pickerStyle(.segmented).frame(minHeight: 44)
+                .onChange(of: categoryType) { managing = false; notice = nil }
+                status
+                if ready {
+                    CategoryList(tree: tree, kind: categoryType, expanded: expanded, managing: managing,
+                                 toggleManagement: writable ? { managing.toggle() } : nil,
+                                 move: { items, index, delta in Task { await move(items, index, delta) } },
+                                 remove: { deleting = $0 }) { item in
+                        if writable { draft = DirectoryDraft(item) }
+                        else { linkedID = item.id }
+                    }
+                }
+            }.padding(.horizontal, 16).padding(.vertical, 12)
+        }.background(Theme.canvas)
     }
 
     private func row(_ item: DirectoryItem, siblings: [DirectoryItem]) -> some View {
@@ -139,7 +186,9 @@ struct DirectoryView: View {
     }
 
     private func refreshAfterWrite() async {
-        if model.selected == ledger { await model.entriesChanged(in: ledger) }
+        guard model.selected == ledger else { return }
+        await model.entriesChanged(in: ledger)
+        if kind == .category { await model.prepareOfflineOptions(for: ledger, force: true) }
     }
 
     private func move(_ items: [DirectoryItem], _ index: Int, _ delta: Int) async {

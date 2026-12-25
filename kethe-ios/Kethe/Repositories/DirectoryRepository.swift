@@ -6,6 +6,7 @@ struct DirectoryDraft: Identifiable {
     var name, icon, remark: String
     var categoryType: EntryKind
     var parent: String
+    var sortOrder: String
     var start, end: String
     var archived, enabled, netWorth: Bool
     var accountType, subtype, nature: Int
@@ -18,6 +19,7 @@ struct DirectoryDraft: Identifiable {
         remark = item?.remark ?? ""
         categoryType = item?.categoryType ?? .expense
         parent = item?.parentId ?? ""
+        sortOrder = String(item?.sortOrder ?? 0)
         start = item?.startDate ?? ""
         end = item?.endDate ?? ""
         archived = item?.isArchived ?? false
@@ -40,7 +42,16 @@ struct DirectoryDraft: Identifiable {
         }
         if kind == .category {
             if item == nil { data["categoryType"] = categoryType.rawValue }
-            data["parentId"] = nullable(categoryType == .expense ? parent : "")
+            guard let order = Int32(sortOrder), order >= 0, remark.trimmed.utf16.count <= 50,
+                  (1...12).contains(name.trimmed.utf16.count) else {
+                throw APIError.server(400, "请检查名称、排序和备注长度。")
+            }
+            guard parent.isEmpty || (categoryType == .expense && parent != item?.id
+                && item?.children?.isEmpty != false) else {
+                throw APIError.server(400, "不能移至该上级分类。")
+            }
+            data["parentId"] = nullable(parent)
+            data["sortOrder"] = Int(order)
             data["iconId"] = icons.first { $0.iconKey == icon }?.id
             data["remark"] = nullable(remark.trimmed)
         } else if !icon.isEmpty {

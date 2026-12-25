@@ -146,12 +146,8 @@ struct Category: Identifiable, Codable {
     let isEnabled: Bool
     let children: [Category]?
 
-    var choices: [Choice] {
-        guard isEnabled else { return [] }
-        return [Choice(id: id, name: name)] + (children ?? []).filter(\.isEnabled).map {
-            Choice(id: $0.id, name: "\(name) / \($0.name)")
-        }
-    }
+    var iconKey: String?
+    var iconColor: String?
 }
 
 struct EntryOptions: Codable {
@@ -160,7 +156,7 @@ struct EntryOptions: Codable {
     let members, merchants, projects: [Choice]
 }
 
-struct EntryDraft {
+struct EntryDraft: Equatable {
     var kind: EntryKind = .expense
     var amount = ""
     var accountId = ""
