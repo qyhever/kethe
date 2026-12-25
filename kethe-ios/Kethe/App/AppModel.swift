@@ -154,8 +154,8 @@ final class AppModel {
         await reload()
     }
 
-    func logout() {
-        reset()
+    func logout(message: String? = nil) {
+        reset(message: message)
         do { try repository.logout() }
         catch { screen = .removalFailed }
     }

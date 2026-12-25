@@ -61,7 +61,7 @@ struct ReportView: View {
     }
 }
 
-private struct AccountActivityView: View {
+struct AccountActivityView: View {
     let model: AppModel
     let ledger: Ledger
     @Binding var unit: ReportUnit

@@ -3,98 +3,248 @@ import SwiftUI
 
 struct PersonalView: View {
     let model: AppModel
+    let openHome: () -> Void
     @State private var user: CurrentUser?
-    @State private var username = ""
-    @State private var nickname = ""
-    @State private var avatar: PhotosPickerItem?
-    @State private var busy = false
-    @State private var message: String?
     @State private var error: String?
+    @State private var confirming = false
+
+    var body: some View {
+        SettingsPage {
+            ReportHeader(title: "我的") {
+                NavigationLink { settings } label: {
+                    Image(systemName: "gearshape").font(.title3)
+                        .frame(width: 44, height: 44).modifier(GlassCapsule())
+                }.accessibilityLabel("设置")
+            }.buttonStyle(.plain)
+            if let user {
+                NavigationLink {
+                    ProfileView(model: model, user: $user)
+                } label: {
+                    HStack(spacing: 12) {
+                        Avatar(model: model, path: user.avatar, size: 46)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(user.nickname ?? user.username ?? "个人资料").bold()
+                            Text(user.email ?? "").font(.footnote).foregroundStyle(Theme.muted)
+                        }.privacySensitive()
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
+                    }.padding(14).contentShape(Rectangle())
+                }.buttonStyle(.plain).reportCard().accessibilityIdentifier("personal.profile")
+            } else if let error {
+                RetryView(message: error) { Task { await load() } }
+            } else { LoadingView() }
+            VStack(spacing: 0) {
+                SettingsLink(title: "账本管理", icon: "book") {
+                    LedgerManager(model: model, openHome: openHome)
+                }
+                if let ledger = model.selected {
+                    ForEach([DirectoryKind.category, .account, .member, .project, .merchant], id: \.self) { kind in
+                        Divider()
+                        SettingsLink(title: kind.label + "设置", icon: kind.symbol, index: kind.tintIndex) {
+                            DirectoryView(model: model, ledger: ledger, kind: kind)
+                        }
+                    }
+                } else {
+                    EmptyLedgerView { Task { await model.reload() } }
+                }
+            }.reportCard()
+            VStack(spacing: 0) {
+                placeholder("数据导出", "arrow.down.to.line", 0)
+                Divider()
+                placeholder("主题设置", "paintpalette", 1)
+                Divider()
+                placeholder("货币设置", "globe", 2)
+            }.reportCard()
+            VStack(spacing: 0) {
+                SettingsLink(title: "关于产品", icon: "info.circle") {
+                    SettingsPage {
+                        AuthHeader(title: "Kethe", subtitle: "iOS · " +
+                            (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
+                        feedback.reportCard()
+                    }.navigationTitle("关于产品")
+                }
+                Divider()
+                feedback
+            }.reportCard()
+            Button(role: .destructive) { confirming = true } label: {
+                Text("退出登录").font(.headline).foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, minHeight: 48).background(Theme.surface, in: Capsule())
+            }.accessibilityIdentifier("personal.logout")
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .task { if user == nil { await load() } }
+        .confirmationDialog("退出当前账号？", isPresented: $confirming, titleVisibility: .visible) {
+            Button("退出登录", role: .destructive) { model.logout() }
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    private var feedback: some View {
+        SettingsLink(title: "意见反馈", icon: "message", index: 1) {
+            FeedbackView(repository: model.repository)
+        }
+    }
+
+    private func placeholder(_ title: String, _ icon: String, _ index: Int) -> some View {
+        SettingsLink(title: title, icon: icon, index: index) {
+            SettingsPage {
+                SettingsTile(icon: icon, index: index).padding(.top, 28)
+                Text("功能开发中").foregroundStyle(Theme.muted)
+            }.navigationTitle(title)
+        }
+    }
+
+    private var settings: some View {
+        SettingsPage {
+            VStack(spacing: 0) {
+                SettingsLink(title: "账号与安全", icon: "checkmark.shield") {
+                    security
+                }
+                Divider()
+                SettingsLink(title: "隐私与提醒", icon: "hand.raised", index: 1) {
+                    SystemSettings(model: model)
+                }
+            }.reportCard()
+        }.navigationTitle("设置")
+    }
+
+    private var security: some View {
+        SettingsPage {
+            VStack(spacing: 0) {
+                SettingsLink(title: "通行密钥", icon: "key") {
+                    if Passkeys.domain != nil {
+                        PasskeyView(repository: model.repository)
+                    } else {
+                        SettingsPage { ReportEmpty(title: "此版本未配置通行密钥关联域名。") }
+                            .navigationTitle("通行密钥")
+                    }
+                }
+                Divider()
+                if let email = user?.email, !email.isEmpty {
+                    SettingsLink(title: "重置密码", icon: "lock", index: 1) {
+                        let session = model.repository.session
+                        EmailForm(repository: model.repository, action: .reset, email: email,
+                                  complete: { _ in
+                                      if model.repository.session == session {
+                                          model.logout(message: "密码已重置，请使用新密码登录。")
+                                      }
+                                  }, fixedEmail: true)
+                    }
+                } else if let error {
+                    RetryView(message: error) { Task { await load() } }
+                } else {
+                    Text("暂无可用于重置密码的邮箱").padding()
+                }
+                Divider()
+                SettingsLink(title: "登录设备", icon: "iphone", index: 2) {
+                    DevicesView(repository: model.repository)
+                }
+            }.reportCard()
+        }.navigationTitle("账号与安全")
+    }
+
+    private func load() async {
+        error = nil
+        do { user = try await model.repository.user() }
+        catch { self.error = error.localizedDescription }
+    }
+}
+
+private struct Avatar: View {
+    let model: AppModel
+    let path: String?
+    let size: CGFloat
+
+    var body: some View {
+        let url = path.flatMap { URL(string: $0, relativeTo: model.repository.api.baseURL)?.absoluteURL }
+        AsyncImage(url: url?.scheme == "https" ? url : nil) { image in
+            image.resizable().scaledToFill()
+        } placeholder: { BrandMark(person: true, size: size) }
+        .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.3))
+    }
+}
+
+private struct ProfileView: View {
+    let model: AppModel
+    @Binding var user: CurrentUser?
 
     var body: some View {
         Form {
-            NavigationLink("账本与资料管理") { ManagementView(model: model) }
-            if let user {
-                Section("个人资料") {
-                    LabeledContent("邮箱", value: user.email ?? "")
-                    HStack {
-                        AsyncImage(url: avatarURL(user.avatar)) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: { Image(systemName: "person.crop.circle").font(.largeTitle) }
-                        .frame(width: 64, height: 64).clipShape(Circle())
-                        PhotosPicker("更换头像", selection: $avatar, matching: .images)
-                    }
-                    TextField("用户名", text: $username).textInputAutocapitalization(.never)
-                    TextField("昵称", text: $nickname)
-                    if user.isSystemDefault == true {
-                        Text("系统默认用户不可修改资料。")
-                    } else {
-                        Button("保存资料") { Task { await update(.save) } }
-                            .disabled(!(1...50).contains(username.trimmed.count)
-                                      || !(1...50).contains(nickname.trimmed.count))
-                    }
+            if let current = user {
+                NavigationLink {
+                    ProfileEditor(model: model, user: $user, field: .avatar)
+                } label: {
+                    LabeledContent("头像") { Avatar(model: model, path: current.avatar, size: 38) }
                 }
-                .disabled(user.isSystemDefault == true)
+                NavigationLink {
+                    ProfileEditor(model: model, user: $user, field: .nickname)
+                } label: { LabeledContent("昵称", value: current.nickname ?? "") }
+                NavigationLink {
+                    ProfileEditor(model: model, user: $user, field: .username)
+                } label: { LabeledContent("用户名", value: current.username ?? "") }
+                if current.isSystemDefault == true { Text("系统默认用户不可修改资料。") }
+            }
+        }.disabled(user?.isSystemDefault == true).settingsForm().navigationTitle("个人资料")
+    }
+}
+
+private struct ProfileEditor: View {
+    enum Field: String { case nickname = "昵称", username = "用户名", avatar = "头像" }
+    let model: AppModel
+    @Binding var user: CurrentUser?
+    let field: Field
+    @Environment(\.dismiss) private var dismiss
+    @State private var value = ""
+    @State private var avatar: PhotosPickerItem?
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        SettingsPage {
+            if field == .avatar {
+                Avatar(model: model, path: user?.avatar, size: 72).padding(.top, 28)
+                Text("支持 JPG、PNG、WebP").foregroundStyle(Theme.muted)
+                PhotosPicker("更换头像", selection: $avatar, matching: .images)
+                    .buttonStyle(EntryActionStyle(primary: true))
+                    .onChange(of: avatar) { _, item in
+                        if let item { Task { await save(item) } }
+                    }
+            } else {
+                LabeledContent(field.rawValue) {
+                    TextField("请输入", text: $value).textInputAutocapitalization(.never).autocorrectionDisabled()
+                }.settingsField().reportCard()
+                Button("保存") { Task { await save(nil) } }
+                    .buttonStyle(EntryActionStyle(primary: true))
+                    .disabled(!(1...50).contains(value.trimmed.unicodeScalars.count))
             }
             if busy { ProgressView() }
-            if let error {
-                Text(error).foregroundStyle(.red)
-                if user == nil { Button("重试") { Task { await update(.load) } } }
-            }
-            if let message { Text(message).foregroundStyle(Theme.action) }
-            Section {
-                if Passkeys.domain != nil {
-                    NavigationLink("通行密钥") { PasskeyView(repository: model.repository) }
-                }
-                NavigationLink("隐私与提醒") { SystemSettings(model: model) }
-                NavigationLink("登录设备") { DevicesView(repository: model.repository) }
-                NavigationLink("意见反馈") { FeedbackView(repository: model.repository) }
-                Button("退出登录", role: .destructive) { model.logout() }
-            }
-        }
-        .navigationTitle("我的")
-        .disabled(busy)
-        .task { if user == nil { await update(.load) } }
-        .onChange(of: avatar) { _, item in
-            if let item { Task { await update(.upload(item)) } }
-        }
+            if let error { Text(error).foregroundStyle(.red) }
+        }.navigationTitle("设置" + field.rawValue)
+            .onAppear { value = (field == .username ? user?.username : user?.nickname) ?? "" }
+            .disabled(busy).navigationBarBackButtonHidden(busy)
     }
 
-    private func avatarURL(_ string: String?) -> URL? {
-        guard let string, let url = URL(string: string, relativeTo: model.repository.api.baseURL),
-              url.scheme == "https" else { return nil }
-        return url.absoluteURL
-    }
-
-    private enum Action { case load, save, upload(PhotosPickerItem) }
-
-    private func update(_ action: Action) async {
-        guard !busy else { return }
+    private func save(_ item: PhotosPickerItem?) async {
+        guard !busy, let current = user, current.isSystemDefault != true else { return }
+        let session = model.repository.session
         busy = true
         error = nil
-        message = nil
-        defer { busy = false }
+        defer { busy = false; avatar = nil }
         do {
-            switch action {
-            case .load:
-                user = try await model.repository.user()
-            case .save:
-                user = try await model.repository.updateProfile(username: username.trimmed, nickname: nickname.trimmed)
-                message = "资料已保存"
-            case .upload(let item):
-                defer { avatar = nil }
+            if let item {
                 guard let data = try await item.loadTransferable(type: Data.self),
                       let image = UIImage(data: data),
                       let thumbnail = image.preparingThumbnail(of: CGSize(width: 1024, height: 1024)),
                       let jpeg = thumbnail.jpegData(compressionQuality: 0.85) else {
                     throw APIError.server(400, "无法读取这张照片。")
                 }
+                guard model.repository.session == session else { return }
                 user = try await model.repository.uploadAvatar(jpeg)
-                message = "头像已更新"
-                return
+            } else {
+                user = try await model.repository.updateProfile(
+                    field == .username ? .username : .nickname, value: value.trimmed)
             }
-            username = user?.username ?? ""
-            nickname = user?.nickname ?? ""
+            dismiss()
         } catch { self.error = error.localizedDescription }
     }
 }
@@ -111,22 +261,27 @@ private struct DevicesView: View {
             if busy { ProgressView() }
             if let error { RetryView(message: error) { Task { await load() } } }
             if let sessions {
+                if sessions.sessions.isEmpty { Text("暂无登录设备") }
                 ForEach(sessions.sessions) { device in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(device.deviceLabel).font(.headline)
-                        if let last = LedgerTime.parse(device.lastActiveAt) {
-                            Text("最近活跃 " + last.formatted()).font(.caption)
+                    HStack {
+                        SettingsTile(icon: "iphone")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(device.deviceLabel).font(.headline)
+                            if let last = LedgerTime.parse(device.lastActiveAt) {
+                                Text("最近活跃 " + last.formatted()).font(.caption)
+                            }
                         }
+                        Spacer()
                         if device.id == sessions.currentSessionId {
                             Label("当前设备", systemImage: "checkmark")
                         } else {
-                            Button("退出该设备", role: .destructive) { revoking = device }
+                            Button("退出", role: .destructive) { revoking = device }
                         }
                     }
                 }
             }
         }
-        .navigationTitle("登录设备")
+        .settingsForm().navigationTitle("登录设备")
         .disabled(busy)
         .task { await load() }
         .refreshable { await load() }
@@ -160,9 +315,9 @@ private struct FeedbackView: View {
     @State private var error: String?
 
     var body: some View {
-        Form {
-            TextField("请描述遇到的问题或建议", text: $content, axis: .vertical).lineLimit(5...12)
-            Text("\(content.trimmed.count) / 1000").font(.caption)
+        SettingsPage {
+            TextField("描述你的问题或建议", text: $content, axis: .vertical).lineLimit(7...12).padding().reportCard()
+            Text("\(content.trimmed.unicodeScalars.count) / 1000").font(.caption)
             if let error { Text(error).foregroundStyle(.red) }
             if sent { Label("反馈已提交", systemImage: "checkmark.circle") }
             Button(busy ? "提交中…" : "提交反馈") {
@@ -178,7 +333,8 @@ private struct FeedbackView: View {
                     } catch { self.error = error.localizedDescription }
                 }
             }
-            .disabled(!(1...1000).contains(content.trimmed.count))
+            .buttonStyle(EntryActionStyle(primary: true))
+            .disabled(!(1...1000).contains(content.trimmed.unicodeScalars.count))
         }
         .onChange(of: content) { _, value in if !value.isEmpty { sent = false } }
         .disabled(busy)

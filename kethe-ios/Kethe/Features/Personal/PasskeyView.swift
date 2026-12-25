@@ -17,6 +17,7 @@ struct PasskeyView: View {
                     if keys.items.isEmpty { Text("暂无通行密钥") }
                     ForEach(keys.items) { item in
                         HStack {
+                            SettingsTile(icon: "key")
                             Text(item.name)
                             Spacer()
                             Button("移除", role: .destructive) { removing = item }
@@ -24,14 +25,15 @@ struct PasskeyView: View {
                         }
                     }
                 }
-                Section {
-                    if keys.requiresPassword {
-                        SecureField("输入当前密码以添加或移除", text: $password).textContentType(.password)
-                    }
-                    if keys.available {
-                        Button("添加通行密钥") { Task { await update(add: true) } }
-                            .disabled(keys.requiresPassword && password.isEmpty)
-                    } else { Text("服务端未启用通行密钥或关联域名不匹配。") }
+                if keys.requiresPassword {
+                    SecureField("输入当前密码以添加或移除", text: $password).textContentType(.password)
+                }
+                if keys.available {
+                    Button("添加通行密钥") { Task { await update(add: true) } }
+                        .primaryFormAction()
+                        .disabled(keys.requiresPassword && password.isEmpty)
+                } else {
+                    Text("服务端未启用通行密钥或关联域名不匹配。")
                 }
             }
             if busy { ProgressView() }
@@ -39,7 +41,7 @@ struct PasskeyView: View {
                 RetryView(message: error) { Task { await update() } }
             }
         }
-        .navigationTitle("通行密钥")
+        .settingsForm().navigationTitle("通行密钥")
         .disabled(busy)
         .navigationBarBackButtonHidden(busy)
         .confirmationDialog("移除后将无法再用此密钥登录", isPresented: Binding(

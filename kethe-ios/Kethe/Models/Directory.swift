@@ -42,7 +42,7 @@ struct DirectoryItem: Decodable, Identifiable {
     let children: [DirectoryItem]?
     let startDate, endDate: String?
     let isArchived: Bool?
-    let expenseAmount, initialBalance, currentBalance, creditLimit: Money?
+    let expenseAmount, outstandingDebt, initialBalance, currentBalance, creditLimit: Money?
     let accountType, accountSubType, accountNature: Int?
     let institutionName, accountNumberLast4: String?
     let includeInNetWorth: Bool?
@@ -93,4 +93,61 @@ extension Money {
     static func nonnegativeCents(_ input: String) -> String? {
         input.wholeMatch(of: /0+(\.0{1,2})?/) != nil ? "0" : cents(input)
     }
+}
+
+extension DirectoryKind {
+    var label: String {
+        switch self {
+        case .account: "账户"
+        case .project: "项目"
+        default: title
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .category: "folder"
+        case .account: "wallet.pass"
+        case .member: "person.2"
+        case .project: "briefcase"
+        case .merchant: "storefront"
+        }
+    }
+
+    var tintIndex: Int {
+        switch self {
+        case .category: 1
+        case .account: 2
+        case .member: 3
+        case .project: 4
+        case .merchant: 5
+        }
+    }
+}
+
+struct AccountTotals {
+    private(set) var assets: Decimal = 0
+    private(set) var debt: Decimal = 0
+    private(set) var net: Decimal = 0
+
+    init(_ accounts: [DirectoryItem]) {
+        for account in accounts where account.isEnabled == true {
+            if account.accountNature == 1, let balance = account.currentBalance {
+                assets += balance.yuan
+                if account.includeInNetWorth == true { net += balance.yuan }
+            } else if account.accountNature == 2, let outstanding = account.outstandingDebt {
+                debt += outstanding.yuan
+                if account.includeInNetWorth == true { net -= outstanding.yuan }
+            }
+        }
+    }
+}
+
+struct ProjectCategories: Decodable {
+    struct Share: Decodable {
+        let name: String
+        let percentage: Decimal
+    }
+    let expenseAmount: Money
+    let list: [Share]
 }

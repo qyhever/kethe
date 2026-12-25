@@ -23,7 +23,7 @@ struct MainTabs: View {
             tab(.home) { HomeView(model: model) { selected = .chart } }
             tab(.chart) { report(yearly: false) }
             tab(.bill) { report(yearly: true) }
-            tab(.personal) { PersonalView(model: model) }
+            tab(.personal) { PersonalView(model: model) { selected = .home } }
         }
         // Replace all ledger-scoped paths and drafts together, keeping the selected tab.
         .id(model.selected)

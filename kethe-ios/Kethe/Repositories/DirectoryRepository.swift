@@ -12,6 +12,14 @@ struct DirectoryDraft: Identifiable {
     var accountType, subtype, nature: Int
     var balance, institution, last4, limit: String
 
+    init(account option: AccountOptions.Kind) {
+        self.init()
+        accountType = option.value
+        nature = option.defaultNature ?? 1
+        subtype = option.subTypes.first?.value ?? 0
+        netWorth = subtype != 402
+    }
+
     init(_ item: DirectoryItem? = nil) {
         self.item = item
         name = item?.name ?? ""

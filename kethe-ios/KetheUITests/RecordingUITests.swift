@@ -2,6 +2,80 @@ import XCTest
 
 final class RecordingUITests: XCTestCase {
     @MainActor
+    func testPersonalManagementAndLogout() {
+        continueAfterFailure = false
+        for style in ["Light", "Dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AppleLanguages", "(zh-Hans)", "-" + style]
+            app.launch()
+            func tap(_ id: String) {
+                let button = app.buttons[id].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 6), id)
+                if !button.isHittable { app.scrollViews.firstMatch.swipeUp() }
+                button.tap()
+            }
+            func back() { app.navigationBars.buttons.firstMatch.tap() }
+            func capture(_ name: String) {
+                let image = XCTAttachment(screenshot: app.screenshot())
+                image.name = name + "-" + style
+                image.lifetime = .keepAlways
+                add(image)
+            }
+            tap("我的")
+            XCTAssertTrue(app.buttons["personal.profile"].waitForExistence(timeout: 6))
+            capture("Personal")
+            tap("personal.profile")
+            XCTAssertTrue(app.navigationBars["个人资料"].waitForExistence(timeout: 6))
+            back()
+            tap("设置")
+            tap("账号与安全")
+            tap("重置密码")
+            XCTAssertTrue(app.buttons["获取验证码"].waitForExistence(timeout: 6))
+            back()
+            tap("登录设备")
+            XCTAssertTrue(app.staticTexts["iPhone"].waitForExistence(timeout: 6))
+            back()
+            back()
+            back()
+            tap("账户设置")
+            XCTAssertTrue(app.buttons["directory.1"].waitForExistence(timeout: 6))
+            capture("Accounts")
+            tap("新增")
+            tap("现金")
+            XCTAssertTrue(app.navigationBars["账户信息"].waitForExistence(timeout: 6))
+            XCTAssertFalse(app.buttons["保存"].isEnabled)
+            back()
+            back()
+            tap("directory.1")
+            XCTAssertTrue(app.staticTexts["默认账户或任一账本中有过流水的账户只能停用。"].waitForExistence(timeout: 6))
+            back()
+            back()
+            tap("项目设置")
+            tap("directory.10")
+            XCTAssertTrue(app.staticTexts["100%"].waitForExistence(timeout: 6))
+            capture("Project")
+            tap("项目流水")
+            XCTAssertTrue(app.buttons["entry.8"].waitForExistence(timeout: 6))
+            XCTAssertFalse(app.buttons["entry.9"].exists)
+            back()
+            back()
+            back()
+            tap("personal.logout")
+            tap("取消")
+            tap("personal.logout")
+            tap("退出登录")
+            XCTAssertTrue(app.staticTexts["登录你的账本"].waitForExistence(timeout: 6))
+            capture("Login")
+            tap("注册账号")
+            XCTAssertTrue(app.navigationBars["注册"].waitForExistence(timeout: 6))
+            back()
+            tap("忘记密码？")
+            XCTAssertTrue(app.navigationBars["忘记密码"].waitForExistence(timeout: 6))
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testLunchFilterAndReset() {
         continueAfterFailure = false
         for style in ["Light", "Dark"] { checkLunchFilter(style) }
@@ -88,7 +162,7 @@ final class RecordingUITests: XCTestCase {
         let offset = row.frame.minY
         try XCTSkipIf(offset >= initial, "当前设备可完整展示样例，请在小屏模拟器验证滚动位置")
         app.buttons["我的"].tap()
-        XCTAssertTrue(app.navigationBars["我的"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout: 6))
         app.buttons["首页"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 6))
         XCTAssertEqual(row.frame.minY, offset, accuracy: 2)
@@ -128,7 +202,7 @@ final class RecordingUITests: XCTestCase {
         tap("取消")
         XCTAssertTrue(previous.waitForExistence(timeout: 6))
         tap("我的")
-        XCTAssertTrue(app.navigationBars["我的"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout: 6))
         tap("账单")
         XCTAssertTrue(previous.waitForExistence(timeout: 6))
         tap("首页")
@@ -260,8 +334,7 @@ final class RecordingUITests: XCTestCase {
             capture("Tally")
             tap("取消")
             tap("我的")
-            tap("账本与资料管理")
-            tap("分类")
+            tap("分类设置")
             XCTAssertTrue(app.buttons["午餐"].waitForExistence(timeout: 6))
             capture("Categories")
             tap("收起测试餐饮")

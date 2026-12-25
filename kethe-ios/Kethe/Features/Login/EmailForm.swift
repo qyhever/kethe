@@ -10,7 +10,7 @@ struct EmailForm: View {
     let action: EmailAction
     @State var email: String
     let complete: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
+    var fixedEmail = false
     @State private var username = ""
     @State private var nickname = ""
     @State private var code = ""
@@ -27,36 +27,51 @@ struct EmailForm: View {
     }
 
     var body: some View {
-        Form {
-            Section("验证邮箱") {
-                TextField("邮箱", text: $email).keyboardType(.emailAddress)
-                    .textContentType(.emailAddress).textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .onChange(of: email) { _, _ in notice = nil; code = "" }
-                Button("发送验证码") { Task { await perform(sendCode: true) } }
-                    .disabled(email.trimmed.isEmpty)
-                if let notice { Text(notice).font(.footnote) }
-                TextField("6 位验证码", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode)
-            }
-            Section {
+        let title = action == .register ? "注册" : fixedEmail ? "重置密码" : "忘记密码"
+        SettingsPage {
+            AuthHeader(title: title, subtitle: "通过邮箱验证码完成验证")
+            VStack(spacing: 0) {
                 if action == .register {
-                    TextField("用户名", text: $username).textInputAutocapitalization(.never)
-                    TextField("昵称", text: $nickname)
+                    LabeledContent("用户名") {
+                        TextField("请输入", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }.settingsField()
+                    Divider()
+                    LabeledContent("昵称") { TextField("请输入", text: $nickname) }.settingsField()
+                    Divider()
                 }
-                SecureField("新密码", text: $password).textContentType(.newPassword)
-                SecureField("确认密码", text: $confirmation).textContentType(.newPassword)
-                if !confirmation.isEmpty && confirmation != password {
-                    Text("两次密码不一致").foregroundStyle(.red)
-                }
+                LabeledContent("邮箱") {
+                    TextField("请输入", text: $email).keyboardType(.emailAddress)
+                        .textContentType(.emailAddress).textInputAutocapitalization(.never)
+                        .autocorrectionDisabled().disabled(fixedEmail)
+                        .onChange(of: email) { _, _ in notice = nil; code = "" }
+                }.settingsField()
+                Divider()
+                HStack {
+                    TextField("邮箱验证码", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode)
+                    Button("获取验证码") { Task { await perform(sendCode: true) } }
+                        .foregroundStyle(Theme.blue).disabled(email.trimmed.isEmpty)
+                }.padding(.horizontal, 15).frame(minHeight: 51)
+                Divider()
+                LabeledContent(action == .reset ? "新密码" : "密码") {
+                    SecureField("请输入", text: $password).textContentType(.newPassword)
+                }.settingsField()
+                Divider()
+                LabeledContent("确认密码") {
+                    SecureField("请输入", text: $confirmation).textContentType(.newPassword)
+                }.settingsField()
+            }.reportCard()
+            if let notice { Text(notice).font(.footnote) }
+            if !confirmation.isEmpty && confirmation != password {
+                Text("两次密码不一致").foregroundStyle(.red)
             }
             if let error { Text(error).foregroundStyle(.red) }
-            if busy { ProgressView() }
-            Button(action.rawValue) { Task { await perform(sendCode: false) } }.disabled(!valid)
+            Button(busy ? "处理中…" : action == .register ? "注册" : "重置密码") {
+                Task { await perform(sendCode: false) }
+            }.buttonStyle(EntryActionStyle(primary: true)).disabled(!valid)
         }
-        .navigationTitle(action.rawValue)
-        .toolbar { Button("取消") { dismiss() }.disabled(busy) }
+        .navigationTitle(title)
+        .navigationBarBackButtonHidden(busy)
         .disabled(busy)
-        .interactiveDismissDisabled(busy)
     }
 
     private func perform(sendCode: Bool) async {

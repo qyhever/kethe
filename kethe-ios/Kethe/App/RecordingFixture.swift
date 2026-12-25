@@ -153,6 +153,7 @@ actor RecordingFixture: Transport {
                 entries[index]["categoryId"] = ["3", "6", "7"][index]
                 entries[index]["accountId"] = index == 1 ? "2" : "1"
                 entries[index]["accountName"] = names[index == 1 ? "2" : "1"]
+                if index == 1 { entries[index]["expenseProjectId"] = "10" }
                 if index == 2 {
                     entries[index]["categoryName"] = categories["7"]
                     entries[index]["remark"] = "早餐"
@@ -175,15 +176,28 @@ actor RecordingFixture: Transport {
         let summary = ["income": String(income), "expense": String(expense), "balance": String(income - expense)]
         let result: Any
         switch request.url?.path {
-        case "/user/me": result = ["id": 1]
+        case "/user/me":
+            result = ["id": 1, "username": "xiaoman", "nickname": "林小满", "email": "xiaoman@example.com"]
+        case "/auth/sessions":
+            result = ["currentSessionId": "1", "sessions": [
+                ["id": "1", "deviceLabel": "iPhone", "lastActiveAt": Date().ISO8601Format()]
+            ]] as [String: Any]
+        case "/accounts/options":
+            let cash: [String: Any] = ["value": 1, "label": "现金", "defaultNature": 1, "subTypes": [Int](),
+                                       "supportsInstitution": false, "supportsCreditLimit": false]
+            result = ["accountTypes": [cash], "accountIcons": [[String: Any]]()]
         case "/ledgers":
             result = [["id": "1", "name": "测试账本", "isDefault": true, "isArchived": false],
                       ["id": "2", "name": "历史账本", "isDefault": false, "isArchived": true]]
-        case "/accounts":
-            result = ["1", "2"].map { id -> [String: Any] in
+        case "/accounts", "/accounts/1", "/accounts/2":
+            guard request.httpMethod == "GET" else { throw APIError.invalidResponse }
+            let accounts = ["1", "2"].map { id -> [String: Any] in
                 ["id": id, "name": names[id]!, "currency": "CNY", "isEnabled": true,
-                 "currentBalance": String(balances[id, default: 0])]
+                 "accountType": 1, "accountNature": 1, "initialBalance": "0", "includeInNetWorth": true,
+                 "hasTransactions": true, "currentBalance": String(balances[id, default: 0])]
             }
+            if request.url?.path == "/accounts" { result = accounts }
+            else { result = accounts[request.url?.lastPathComponent == "1" ? 0 : 1] }
         case "/icons": result = ["items": [String]()]
         case "/categories":
             func node(_ id: String, _ icon: String, parent: String? = nil,
@@ -197,7 +211,15 @@ actor RecordingFixture: Transport {
             if flowSample { food.insert(node("7", "breakfast", parent: "2"), at: 0) }
             result = [node("2", "food", children: food),
                       node("5", "transport", children: [node("6", "train", parent: "5")]), node("4", "salary")]
-        case "/members", "/merchants", "/expense-projects": result = [String]()
+        case "/expense-projects", "/expense-projects/10":
+            let project: [String: Any] = ["id": "10", "name": "杭州旅行", "expenseAmount": "600",
+                                          "isArchived": false, "hasTransactions": true]
+            if request.url?.path == "/expense-projects/10" { result = project }
+            else if flowSample && !archived { result = [project] }
+            else { result = [String]() }
+        case "/expense-projects/10/categories":
+            result = ["expenseAmount": "600", "list": [["name": "交通", "percentage": 100] as [String: Any]]] as [String: Any]
+        case "/members", "/merchants": result = [String]()
         case "/dashboard/overview" where !archived && ProcessInfo.processInfo.arguments.contains("-HomeSample"):
             result = homeSample
         case "/dashboard/overview":

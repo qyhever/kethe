@@ -9,8 +9,10 @@ struct LoginSessions: Decodable {
 }
 
 extension Repository {
-    func updateProfile(username: String, nickname: String) async throws -> CurrentUser {
-        let body = try JSONEncoder().encode(["username": username, "nickname": nickname])
+    enum ProfileField: String { case username, nickname }
+
+    func updateProfile(_ field: ProfileField, value: String) async throws -> CurrentUser {
+        let body = try JSONEncoder().encode([field.rawValue: value])
         return try await authorized("user/me", body: body, method: "PATCH")
     }
 

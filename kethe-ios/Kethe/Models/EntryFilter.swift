@@ -68,9 +68,13 @@ struct EntryFilter: Equatable {
         switch link.kind {
         case .account: accounts = [link.id]
         case .category: categories = [link.id]
-        case .member: members = [link.id]
+        case .member:
+            kind = .expense
+            members = [link.id]
         case .merchant: merchants = [link.id]
-        case .project: projects = [link.id]
+        case .project:
+            kind = .expense
+            projects = [link.id]
         }
     }
 

@@ -1,6 +1,6 @@
 # Kethe iOS 页面重构分阶段实施方案
 
-2026-12-25 · 阶段 4 已开始开发，阶段 1–4 待 iOS 验收
+2026-12-25 · 阶段 5 已开始开发，阶段 1–5 待 iOS 验收
 
 [原型与截图](../mvps/ios-2026-12-25/README.md) · [H5 路由](../../kethe-frontend-h5/src/App.tsx) · [iOS 工程说明](../../kethe-ios/README.md) · [既有产品路线](./2026-12-24-ios-app-roadmap.md)
 
@@ -99,6 +99,14 @@ H5 的 48 条路由声明扣除两个重定向、Toast 演示和兜底页后有 
 原型里的数据导出、主题和货币沿用 H5 占位状态。保留 iOS 已有流水 CSV 分享、隐私与提醒、应用锁等功能，避免入口迁移造成回退。反馈、认证与管理表单逐项核对实际接口和权限，演示按钮不能作为已实现依据。
 
 **验收**　验证登录失效、取消通行密钥、退出及切换用户。已使用账户的编辑限制、账本归档、资料隔离、后台遮挡和小组件隐私行为与现有版本一致。
+
+### 阶段 5 开发与验收记录
+
+- [我的](../../kethe-ios/Kethe/Features/Personal/PersonalView.swift) 按最终 HTML 分组，资料页分别修改头像、昵称和用户名。系统默认用户只读。设置保留隐私与提醒、应用锁，账号与安全包含通行密钥、绑定邮箱重置密码和登录设备。退出需确认。关于产品和我的共用真实反馈表单。导出、主题、货币仍为占位，流水页继续提供 CSV 分享。
+- [管理](../../kethe-ios/Kethe/Features/Management/DirectoryView.swift) 将账本列表与新建、编辑分开。账户先从服务端选类型再填资料，已使用账户锁定一级类型、性质与初始金额。净资产只统计启用且计入的账户，负债使用 outstandingDebt。账户详情保留关联流水，长按列表可排序。成员和项目从累计支出进入本账本全部日期的支出流水，项目详情读取分类占比，支持归档与恢复。
+- [登录](../../kethe-ios/Kethe/Features/Login/LoginView.swift) 沿用现有接口。[登录 DTO](../../kethe-backend/src/auth/dto/login.dto.ts) 只接受邮箱，[注册 DTO](../../kethe-backend/src/auth/dto/register.dto.ts) 额外要求昵称。已登录重置密码成功后退出，未配置关联域名时不发起通行密钥授权。新建账本仍需选择模板。未修改服务端接口。
+- [单元测试](../../kethe-ios/KetheTests/ManagementTests.swift) 增加净资产、账户类型默认值和关联查询断言。[UI 测试](../../kethe-ios/KetheUITests/RecordingUITests.swift) 使用内存账本覆盖资料、安全、账户、项目下钻、退出取消和认证导航。执行阶段 6 共享方案后核对 Personal、Accounts、Project、Login 的 Light 和 Dark 附件。
+- Windows 已检查 Swift 语法树和 Git 差异。设置 NODE_OPTIONS=--experimental-vm-modules 后，后端认证、资料、账本及反馈相关 27 组共 371 个用例通过。未访问生产服务。待 Xcode 编译、运行单元与 UI 测试并对照原型截图。隔离环境和真机仍需验证资料写入、验证码、取消通行密钥、过期与跨用户切换、归档只读、后台遮挡和小组件隐私。
 
 ## 阶段 6　回归与交付
 

@@ -39,7 +39,7 @@ struct ManagementTests {
         #expect(expense.targetAccountId == nil)
     }
 
-    @Test func directoryQueriesUseOnlyOneFilterAndAllDates() throws {
+    @Test func directoryQueriesScopeExpenseLinksAndUseAllDates() throws {
         let fields: [DirectoryKind: String] = [
             .category: "categoryIds", .member: "memberIds", .merchant: "merchantIds",
             .account: "accountIds", .project: "expenseProjectIds"
@@ -49,7 +49,12 @@ struct ManagementTests {
             let query = EntryQuery(link: EntryLink(kind: kind, id: "99", name: "测试"), page: 2)
             let data = try JSONEncoder().encode(query)
             let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-            #expect(Set(json.keys) == Set([field, "currentPage", "pageSize"]))
+            var expected = Set([field, "currentPage", "pageSize"])
+            if kind == .project || kind == .member {
+                expected.insert("transactionType")
+                #expect(query.transactionType == .expense)
+            }
+            #expect(Set(json.keys) == expected)
             #expect(json[field] as? [String] == ["99"])
             #expect(kind.scope(ledger) == (kind == .account ? nil : "1"))
         }
@@ -92,5 +97,36 @@ struct ManagementTests {
         #expect(json["creditLimit"] as? String == "50000")
         #expect(Money.nonnegativeCents("0.00") == "0")
         #expect(Money.nonnegativeCents("-0.01") == nil)
+    }
+
+    @Test func accountSummaryExcludesDisabledAndUsesOutstandingDebt() throws {
+        let data = Data("""
+            [
+              {"id":"1","name":"现金","accountNature":1,"isEnabled":true,"includeInNetWorth":true,"currentBalance":"13501"},
+              {"id":"2","name":"代金券","accountNature":1,"isEnabled":true,"includeInNetWorth":false,"currentBalance":"800"},
+              {"id":"3","name":"信用卡","accountNature":2,"isEnabled":true,"includeInNetWorth":true,"outstandingDebt":"701"},
+              {"id":"4","name":"已停用","accountNature":1,"isEnabled":false,"includeInNetWorth":true,"currentBalance":"300"},
+              {"id":"5","name":"溢缴款","accountNature":2,"isEnabled":true,"includeInNetWorth":true,"currentBalance":"500","outstandingDebt":"0"}
+            ]
+            """.utf8)
+        let totals = AccountTotals(try JSONDecoder().decode([DirectoryItem].self, from: data))
+        #expect(totals.assets * 100 == 14301)
+        #expect(totals.debt * 100 == 701)
+        #expect(totals.net == 128)
+    }
+
+    @Test func accountTypeSelectionSeedsFirstSubtypeAndNature() throws {
+        let option = AccountOptions.Kind(value: 30, label: "虚拟账户", defaultNature: nil,
+            supportsInstitution: false, supportsCreditLimit: false,
+            subTypes: [.init(value: 402, label: "代金券", supportsLast4: false)])
+        var draft = DirectoryDraft(account: option)
+        #expect(draft.accountType == 30 && draft.subtype == 402)
+        #expect(draft.nature == 1 && !draft.netWorth)
+        draft.name = "餐券"
+        let body = try draft.body(.account, icons: [], option: option)
+        let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["accountSubType"] as? Int == 402)
+        #expect(json["includeInNetWorth"] as? Bool == false)
+        #expect(json["currency"] as? String == "CNY")
     }
 }
