@@ -60,19 +60,54 @@ final class RecordingUITests: XCTestCase {
             back()
             back()
             back()
-            tap("personal.logout")
-            tap("取消")
-            tap("personal.logout")
-            tap("退出登录")
-            XCTAssertTrue(app.staticTexts["登录你的账本"].waitForExistence(timeout: 6))
-            capture("Login")
-            tap("注册账号")
-            XCTAssertTrue(app.navigationBars["注册"].waitForExistence(timeout: 6))
-            back()
-            tap("忘记密码？")
-            XCTAssertTrue(app.navigationBars["忘记密码"].waitForExistence(timeout: 6))
             app.terminate()
         }
+    }
+
+    @MainActor
+    func testLogoutAndLoginNavigation() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        func tap(_ id: String) {
+            let button = app.buttons[id].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), id)
+            if !button.isHittable { app.scrollViews.firstMatch.swipeUp() }
+            button.tap()
+        }
+        tap("我的")
+        tap("personal.logout")
+        tap("取消")
+        tap("personal.logout")
+        tap("退出登录")
+        XCTAssertTrue(app.staticTexts["认真生活，从一笔开始"].waitForExistence(timeout: 6))
+        func capture(_ name: String) {
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        capture("Login")
+        tap("显示密码")
+        XCTAssertTrue(app.textFields["请输入密码"].exists)
+        tap("隐藏密码")
+        XCTAssertTrue(app.secureTextFields["请输入密码"].exists)
+        tap("立即注册")
+        XCTAssertTrue(app.secureTextFields["设置密码"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.textFields["请输入验证码"].exists)
+        XCTAssertFalse(app.buttons["发送验证码"].isEnabled)
+        XCTAssertFalse(app.buttons["注册"].isEnabled)
+        capture("Register")
+        tap("去登录")
+        tap("忘记密码？")
+        XCTAssertTrue(app.navigationBars["忘记密码"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.secureTextFields["请输入新密码"].exists)
+        XCTAssertTrue(app.secureTextFields["请再次输入新密码"].exists)
+        XCTAssertFalse(app.buttons["确认重置"].isEnabled)
+        capture("ForgotPassword")
+        tap("返回登录")
+        XCTAssertTrue(app.buttons["立即注册"].waitForExistence(timeout: 6))
     }
 
     @MainActor
