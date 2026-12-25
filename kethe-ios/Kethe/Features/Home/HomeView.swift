@@ -42,7 +42,6 @@ struct HomeView: View {
                                 period(.week, overview.week, ledger, compact)
                             }
                             recent(overview.recent, ledger)
-                            balances
                         }
                     }
                 }
@@ -171,18 +170,6 @@ struct HomeView: View {
         } label: {
             Text("查看更多流水").font(.subheadline.bold()).foregroundStyle(Theme.blue)
                 .frame(maxWidth: .infinity, minHeight: 48).background(Theme.surface, in: Capsule())
-        }
-    }
-
-    @ViewBuilder private var balances: some View {
-        if let error = model.balanceError {
-            RetryView(message: error) { Task { await model.refreshBalances() } }
-        } else if !model.balances.isEmpty {
-            DisclosureGroup("账户余额（所有账本共用）") {
-                ForEach(model.balances) { account in
-                    LabeledContent(account.name) { AmountText(value: account.currentBalance) }
-                }
-            }.padding(15).background(Theme.surface, in: RoundedRectangle(cornerRadius: 23))
         }
     }
 }
