@@ -137,7 +137,7 @@ struct EntryFields: View {
         case .account, .target:
             ForEach(options.accounts) { item in
                 let target = field == .target
-                option(item.name, selected: item.id == (target ? draft.targetAccountId : draft.accountId)) {
+                option(item.selectionTitle, selected: item.id == (target ? draft.targetAccountId : draft.accountId)) {
                     if target { editor.draft.targetAccountId = item.id }
                     else { editor.selectSource(item.id) }
                 }.disabled(target && item.id == draft.accountId)

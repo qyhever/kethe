@@ -50,7 +50,7 @@ struct ReportView: View {
                         RetryView(message: error) { Task { await model.refreshBalances() } }
                     }
                     ForEach(model.balances) { item in
-                        ReportChoice(title: item.name, selected: account?.id == item.id) {
+                        ReportChoice(title: item.selectionTitle, selected: account?.id == item.id) {
                             account = item
                             choosing = false
                         }

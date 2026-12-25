@@ -141,6 +141,13 @@ struct Account: Identifiable, Codable {
     let id, name, currency: String
     let currentBalance: Money
     let isEnabled: Bool
+    let accountNumberLast4: String?
+
+    var selectionTitle: String {
+        guard let last4 = accountNumberLast4?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !last4.isEmpty else { return name }
+        return "\(name)（\(last4)）"
+    }
 }
 
 struct Choice: Identifiable, Codable {

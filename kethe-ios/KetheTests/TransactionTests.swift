@@ -3,6 +3,20 @@ import Testing
 @testable import Kethe
 
 struct TransactionTests {
+    @Test func accountSelectionTitleIncludesAvailableLastFourDigits() throws {
+        func title(_ suffix: String?) throws -> String {
+            var data: [String: Any] = ["id": "4", "name": "银行卡", "currency": "CNY",
+                                       "currentBalance": "0", "isEnabled": true]
+            data["accountNumberLast4"] = suffix
+            let json = try JSONSerialization.data(withJSONObject: data)
+            return try JSONDecoder().decode(Account.self, from: json).selectionTitle
+        }
+
+        #expect(try title("0012") == "银行卡（0012）")
+        #expect(try title(nil) == "银行卡")
+        #expect(try title(" ") == "银行卡")
+    }
+
     @Test func rowShowsCategoryTimeAndDetails() throws {
         let data = Data("""
         {"id":"9","ledgerId":"7","accountId":"4","accountName":"现金","transactionType":1,
