@@ -119,7 +119,8 @@ actor RecordingFixture: Transport {
             var counts: [String: Int] = [:]
             for entry in entries { AccountActivity.count(entry, into: &counts) }
             return ["list": names.keys.sorted().map { id -> [String: Any] in
-                ["accountId": id, "accountName": names[id]!, "totalCount": counts[id, default: 0]]
+                ["accountId": id, "accountName": names[id]!, "totalCount": counts[id, default: 0],
+                 "iconKey": id == "1" ? "cash" : "bank-card"]
             }]
         case "/reports/categories":
             guard let kind = EntryKind(rawValue: Int(parameter("transactionType") ?? "") ?? 0) else {
@@ -211,6 +212,16 @@ actor RecordingFixture: Transport {
             }
             if request.url?.path == "/accounts" { result = accounts }
             else { result = accounts[request.url?.lastPathComponent == "1" ? 0 : 1] }
+        case "/icons" where ProcessInfo.processInfo.arguments.contains("-AccountIcons"):
+            if ProcessInfo.processInfo.arguments.contains("-DelayedAccountIcons") {
+                try await Task.sleep(for: .milliseconds(700))
+            }
+            let cash: [String: Any] = [
+                "id": "1", "scene": "account", "iconKey": "cash", "iconName": "现金",
+                "isDefault": true, "isEnabled": true, "color": "#20B99A",
+                "svgContent": "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='10' fill='currentColor'/></svg>"
+            ]
+            result = ["items": [cash]]
         case "/icons": result = ["items": [String]()]
         case "/categories":
             func node(_ id: String, _ icon: String, parent: String? = nil,
@@ -241,6 +252,10 @@ actor RecordingFixture: Transport {
         case "/transactions/query":
             result = try queryPage(request, rows: visible)
         case "/reports/account-transactions", "/reports/categories", "/reports/trend", "/bills/yearly":
+            if request.url?.path == "/reports/account-transactions",
+               ProcessInfo.processInfo.arguments.contains("-DelayedActivity") {
+                try await Task.sleep(for: .milliseconds(700))
+            }
             result = try report(request.url!, rows: visible)
         case let path? where path == "/transactions" || path.hasPrefix("/transactions/"):
             let id = path == "/transactions" ? String(nextID) : request.url!.lastPathComponent

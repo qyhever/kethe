@@ -65,15 +65,17 @@ struct AccountActivityView: View {
     let model: AppModel
     let ledger: Ledger
     @Binding var selection: ReportSelection
-    @State private var icons: [String: String] = [:]
+    @State private var iconCache: (changes: UUID, icons: [String: String])?
 
     var body: some View {
         let period = selection.period
         ReportPage(model: model, ledger: ledger, scope: period) {
-            try await model.repository.activity(period, ledger: ledger)
+            async let activity = model.repository.activity(period, ledger: ledger)
+            let icons = await accountIcons()
+            return try await (activity, icons)
         } controls: {
             ReportPeriodPicker(selection: $selection) { EmptyView() }
-        } content: { activity in
+        } content: { activity, icons in
             if activity.list.isEmpty { ReportEmpty(title: "暂无账户") }
             else {
                 VStack(spacing: 0) {
@@ -92,30 +94,36 @@ struct AccountActivityView: View {
                 }.reportCard()
             }
         }
-        .task(id: model.changes) {
-            let scene = DirectoryKind.account.scene
-            guard let catalog: IconCatalog = try? await model.repository.authorized(
-                "icons", query: [URLQueryItem(name: "scene", value: scene)]
-            ), !Task.isCancelled else { return }
-            icons = catalog.items.reduce(into: [:]) { result, icon in
-                if icon.scene == scene && !icon.iconKey.isEmpty {
-                    result[icon.iconKey] = icon.coloredSVG
-                }
-            }
-        }
         .navigationTitle("账户交易笔数")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func accountIcons() async -> [String: String] {
+        let changes = model.changes
+        if let iconCache, iconCache.changes == changes { return iconCache.icons }
+        let scene = DirectoryKind.account.scene
+        guard let catalog: IconCatalog = try? await model.repository.authorized(
+            "icons", query: [URLQueryItem(name: "scene", value: scene)]
+        ), !Task.isCancelled else { return [:] }
+        var icons: [String: String] = [:]
+        for icon in catalog.items where icon.scene == scene && !icon.iconKey.isEmpty {
+            icons[icon.iconKey] = icon.coloredSVG
+        }
+        iconCache = (changes, icons)
+        return icons
     }
 }
 
 private struct ActivityIcon: View {
     let source: String?
-    @State private var rendered: (source: String, image: UIImage)?
+    @State private var rendered: (source: String, image: UIImage?)?
 
     var body: some View {
         Group {
-            if let rendered, rendered.source == source {
-                Image(uiImage: rendered.image).renderingMode(.original).resizable().scaledToFit()
+            if let source, !source.isEmpty, rendered?.source != source {
+                Color.clear
+            } else if let image = rendered?.image, rendered?.source == source {
+                Image(uiImage: image).renderingMode(.original).resizable().scaledToFit()
                     .frame(width: 30, height: 30)
             } else {
                 Image(systemName: "wallet.bifold").foregroundStyle(Theme.blue)
@@ -126,9 +134,9 @@ private struct ActivityIcon: View {
         .frame(width: 38, height: 38)
         .accessibilityHidden(true)
         .task(id: source) {
-            guard let source, !source.isEmpty,
-                  let image = await EntryIconRenderer.shared.image(for: source),
-                  !Task.isCancelled else { return }
+            guard let source, !source.isEmpty else { return }
+            let image = await EntryIconRenderer.shared.image(for: source)
+            guard !Task.isCancelled else { return }
             rendered = (source, image)
         }
     }

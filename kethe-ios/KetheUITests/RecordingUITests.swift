@@ -445,6 +445,39 @@ final class RecordingUITests: XCTestCase {
     }
 
     @MainActor
+    func testFirstAccountIcon() throws {
+        try checkFirstAccountIcon(delaying: "-DelayedAccountIcons")
+        try checkFirstAccountIcon(delaying: "-DelayedActivity")
+    }
+
+    @MainActor
+    private func checkFirstAccountIcon(delaying response: String) throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AccountIcons", response, "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        app.buttons["图表"].tap()
+        app.buttons["账户笔数"].tap()
+        let row = app.buttons["activity.1"]
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+
+        // Sample the center of the cash icon without changing periods.
+        let context = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
+                                             bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let pixel = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
+        let deadline = Date().addingTimeInterval(6)
+        repeat {
+            let image = row.screenshot().image
+            let bitmap = try XCTUnwrap(image.cgImage)
+            context.draw(bitmap, in: CGRect(x: -34, y: -image.size.height / 2,
+                                            width: image.size.width, height: image.size.height))
+            if pixel[0] < 65 && pixel[1] > 160 && pixel[2] < 180 { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        } while Date() < deadline
+        XCTFail("首次进入未显示绿色现金图标 \(response)")
+    }
+
+    @MainActor
     func testReportPeriodSelection() {
         continueAfterFailure = false
         let app = XCUIApplication()
