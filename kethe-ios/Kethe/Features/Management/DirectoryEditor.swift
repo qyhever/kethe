@@ -12,6 +12,7 @@ struct DirectoryEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
     @State private var busy = false
+    @State private var pickingParent = false
     @State private var pickingIcon = false
 
     private var option: AccountOptions.Kind? {
@@ -89,20 +90,27 @@ struct DirectoryEditor: View {
                 Text("图标")
                 Spacer()
                 if let icon = icons.first(where: { $0.iconKey == draft.icon }) {
-                    DirectoryIcon(icon: icon)
+                    if kind == .category {
+                        CategoryIconBadge(source: icon.svgContent, color: icon.color, key: icon.iconKey,
+                                          kind: draft.categoryType, size: 34)
+                    } else { DirectoryIcon(icon: icon) }
                 } else { Text(draft.icon.isEmpty ? "默认" : "原图标").foregroundStyle(Theme.muted) }
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.muted)
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
         .sheet(isPresented: $pickingIcon) {
-            ReportChoices(title: "选择图标") {
-                if available.isEmpty { ReportEmpty(title: "暂无可选图标") }
-                ForEach(available) { icon in
-                    HStack {
-                        DirectoryIcon(icon: icon).padding(.leading)
-                        ReportChoice(title: icon.iconName, selected: draft.icon == icon.iconKey) {
-                            draft.icon = icon.iconKey
-                            pickingIcon = false
+            if kind == .category {
+                CategoryIconPicker(icons: available, selection: $draft.icon, kind: draft.categoryType)
+            } else {
+                ReportChoices(title: "选择图标") {
+                    if available.isEmpty { ReportEmpty(title: "暂无可选图标") }
+                    ForEach(available) { icon in
+                        HStack {
+                            DirectoryIcon(icon: icon).padding(.leading)
+                            ReportChoice(title: icon.iconName, selected: draft.icon == icon.iconKey) {
+                                draft.icon = icon.iconKey
+                                pickingIcon = false
+                            }
                         }
                     }
                 }
@@ -114,9 +122,29 @@ struct DirectoryEditor: View {
         let tree = CategoryTree(rows, kind: draft.categoryType)
         let locked = draft.item?.children?.isEmpty == false || draft.categoryType == .income
         Section {
-            Picker("上级分类", selection: $draft.parent) {
-                Text("无（一级分类）").tag("")
-                ForEach(tree.roots.filter { $0.id != draft.item?.id }) { Text($0.name).tag($0.id) }
+            Button { pickingParent = true } label: {
+                HStack {
+                    Text("上级分类")
+                    Spacer()
+                    Text(tree.node(draft.parent)?.name ?? "无（一级分类）").foregroundStyle(Theme.muted)
+                    if !locked { Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.muted) }
+                }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $pickingParent) {
+                NavigationStack {
+                    List {
+                        parentChoice("无（一级分类）", id: "")
+                        ForEach(tree.roots.filter { $0.id != draft.item?.id }) { parent in
+                            parentChoice(parent.name, id: parent.id)
+                        }
+                    }
+                    .navigationTitle("选择上级分类").navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("取消") { pickingParent = false } }
+                    }
+                }
+                .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
             }
             .disabled(locked)
             .onChange(of: draft.parent) { _, id in
@@ -126,15 +154,7 @@ struct DirectoryEditor: View {
             LabeledContent("分类名称") {
                 TextField("最多 12 个字符", text: $draft.name).multilineTextAlignment(.trailing)
             }
-            HStack {
-                if let icon = icons.first(where: { $0.iconKey == draft.icon }) { DirectoryIcon(icon: icon) }
-                Picker("图标", selection: $draft.icon) {
-                    if !available.contains(where: { $0.iconKey == draft.icon }) {
-                        Text(draft.icon.isEmpty ? "默认" : "原图标").tag(draft.icon)
-                    }
-                    ForEach(available) { icon in Text(icon.iconName).tag(icon.iconKey) }
-                }
-            }
+            iconPicker
             LabeledContent("排序") {
                 TextField("非负整数", text: $draft.sortOrder).keyboardType(.numberPad).multilineTextAlignment(.trailing)
             }
@@ -151,6 +171,21 @@ struct DirectoryEditor: View {
             Text("保存").frame(maxWidth: .infinity, minHeight: 48)
         }.buttonStyle(EntryActionStyle(primary: true)).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         if draft.item != nil, let showEntries { Button("查看关联流水", action: showEntries) }
+    }
+
+    private func parentChoice(_ name: String, id: String) -> some View {
+        Button {
+            draft.parent = id
+            pickingParent = false
+        } label: {
+            HStack {
+                Text(name).foregroundStyle(.primary)
+                Spacer()
+                if draft.parent == id { Image(systemName: "checkmark").foregroundStyle(Theme.blue) }
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(draft.parent == id ? .isSelected : [])
     }
 
     @ViewBuilder private var accountFields: some View {
@@ -266,4 +301,67 @@ private struct SVGImage: UIViewRepresentable {
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {}
+}
+
+private struct CategoryIconPicker: View {
+    let icons: [BusinessIcon]
+    @Binding var selection: String
+    let kind: EntryKind
+    @Environment(\.dismiss) private var dismiss
+    @State private var group = "all"
+
+    private let groups: [(key: String, title: String)] = [
+        ("all", "常用"), ("food", "餐饮"), ("transport", "交通"), ("shopping", "购物"),
+        ("housing", "住房"), ("entertainment", "娱乐"), ("medical", "医疗"), ("education", "教育"),
+        ("social", "人情"), ("income", "收入"), ("finance", "金融"), ("other", "其他")
+    ]
+
+    var body: some View {
+        let visible = group == "all" ? icons : icons.filter { $0.groupKey == group }
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(groups, id: \.key) { item in
+                            Button(item.title) { group = item.key }
+                                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                                .tint(group == item.key ? Theme.blue : .secondary)
+                                .accessibilityAddTraits(group == item.key ? .isSelected : [])
+                        }
+                    }.padding(.horizontal).padding(.vertical, 8)
+                }
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
+                        ForEach(visible) { icon in
+                            let selected = selection == icon.iconKey
+                            Button {
+                                selection = icon.iconKey
+                                dismiss()
+                            } label: {
+                                CategoryIconBadge(source: icon.svgContent, color: icon.color, key: icon.iconKey,
+                                                  kind: kind, size: 44)
+                                    .frame(maxWidth: .infinity, minHeight: 54)
+                                    .background(selected ? Theme.blue.opacity(0.1) : Theme.canvas,
+                                                in: RoundedRectangle(cornerRadius: 16))
+                                    .overlay {
+                                        if selected {
+                                            RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.blue, lineWidth: 2)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain).accessibilityLabel(icon.iconName)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }.padding()
+                }
+                .id(group)
+                .overlay { if visible.isEmpty { ContentUnavailableView("暂无可选图标", systemImage: "square.grid.3x3") } }
+            }
+            .navigationTitle("选择图标").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+    }
 }

@@ -62,7 +62,7 @@ struct DirectoryItem: Decodable, Identifiable {
 struct BusinessIcon: Decodable, Identifiable {
     let id, scene, iconKey, iconName, svgContent: String
     let isDefault, isEnabled: Bool
-    let color: String?
+    let color, groupKey: String?
 
     var coloredSVG: String {
         guard let color, color.wholeMatch(of: /#[0-9a-fA-F]{6}/) != nil,

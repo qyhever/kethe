@@ -428,6 +428,39 @@ final class RecordingUITests: XCTestCase {
     }
 
     @MainActor
+    func testCategoryPickers() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-HomeSample", "-CategoryIcons", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        func tap(_ label: String) {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+            button.tap()
+        }
+        tap("我的")
+        tap("分类设置")
+        tap("新增分类")
+        let parent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '上级分类'")).firstMatch
+        XCTAssertTrue(parent.waitForExistence(timeout: 6))
+        parent.tap()
+        tap("测试餐饮")
+        XCTAssertTrue(app.navigationBars["选择上级分类"].waitForNonExistence(timeout: 6))
+        XCTAssertTrue(parent.label.contains("测试餐饮"))
+        tap("图标")
+        tap("交通")
+        XCTAssertFalse(app.buttons["餐具"].exists)
+        tap("公交车")
+        XCTAssertTrue(app.navigationBars["选择图标"].waitForNonExistence(timeout: 6))
+        tap("图标")
+        XCTAssertTrue(app.buttons["公交车"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["公交车"].isSelected)
+        app.navigationBars["选择图标"].buttons["取消"].tap()
+        XCTAssertTrue(app.navigationBars["新增分类"].waitForExistence(timeout: 6))
+        XCTAssertTrue(parent.label.contains("测试餐饮"))
+    }
+
+    @MainActor
     func testCategoryAndTallyAppearance() {
         continueAfterFailure = false
         for style in ["Light", "Dark"] {

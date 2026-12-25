@@ -3,30 +3,40 @@ import WebKit
 
 struct EntryIcon: View {
     let entry: Entry
+    var body: some View {
+        CategoryIconBadge(source: entry.svgContent, color: entry.iconColor, key: entry.iconKey,
+                          kind: entry.transactionType, size: 48)
+    }
+}
+
+struct CategoryIconBadge: View {
+    let source, color, key: String?
+    let kind: EntryKind?
+    let size: CGFloat
     @State private var rendered: (source: String, image: UIImage)?
 
     private var background: Color {
-        let hex = entry.iconColor ?? ""
+        let hex = color ?? ""
         let rgb = hex.count == 7 && hex.first == "#" ? Int(hex.dropFirst(), radix: 16) : nil
         return Theme.adaptive(rgb ?? 0x64748b, rgb ?? 0x64748b)
     }
 
     var body: some View {
         Group {
-            if let rendered, rendered.source == entry.svgContent {
+            if let rendered, rendered.source == source {
                 Image(uiImage: rendered.image).renderingMode(.template).resizable().scaledToFit()
             } else {
-                let symbol = entry.transactionType == .transfer ? "arrow.left.arrow.right" :
-                    CategoryTile.symbol(entry.iconKey, kind: entry.transactionType).name
-                Image(systemName: symbol).font(.system(size: 22))
+                let symbol = kind == .transfer ? "arrow.left.arrow.right" :
+                    CategoryTile.symbol(key, kind: kind).name
+                Image(systemName: symbol).font(.system(size: size * 0.46))
             }
         }
-        .foregroundStyle(.white).frame(width: 26, height: 26)
-        .frame(width: 48, height: 48)
-        .background(background, in: RoundedRectangle(cornerRadius: 14))
+        .foregroundStyle(.white).frame(width: size * 0.54, height: size * 0.54)
+        .frame(width: size, height: size)
+        .background(background, in: RoundedRectangle(cornerRadius: size * 0.29))
         .accessibilityHidden(true)
-        .task(id: entry.svgContent) {
-            guard let source = entry.svgContent, !source.isEmpty,
+        .task(id: source) {
+            guard let source = source, !source.isEmpty,
                   let image = await EntryIconRenderer.shared.image(for: source),
                   !Task.isCancelled else { return }
             rendered = (source, image)

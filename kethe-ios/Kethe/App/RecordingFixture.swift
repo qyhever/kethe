@@ -230,6 +230,16 @@ actor RecordingFixture: Transport {
                 "svgContent": "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='10' fill='currentColor'/></svg>"
             ]
             result = ["items": [cash]]
+        case "/icons" where ProcessInfo.processInfo.arguments.contains("-CategoryIcons"):
+            let icons: [[String: Any]] = [
+                ["id": "1", "scene": "category", "iconKey": "food", "iconName": "餐具",
+                 "groupKey": "food", "isDefault": true, "isEnabled": true, "color": "#FF9900",
+                 "svgContent": "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='8'/></svg>"],
+                ["id": "2", "scene": "category", "iconKey": "bus", "iconName": "公交车",
+                 "groupKey": "transport", "isDefault": false, "isEnabled": true, "color": "#3388FF",
+                 "svgContent": "<svg viewBox='0 0 24 24'><rect x='4' y='4' width='16' height='16'/></svg>"]
+            ]
+            result = ["items": icons]
         case "/icons": result = ["items": [String]()]
         case "/categories":
             func node(_ id: String, _ icon: String, parent: String? = nil,
