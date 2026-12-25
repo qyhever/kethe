@@ -111,15 +111,12 @@ struct PersonalView: View {
     private var security: some View {
         SettingsPage {
             VStack(spacing: 0) {
-                SettingsLink(title: "通行密钥", icon: "key") {
-                    if Passkeys.domain != nil {
+                if Passkeys.domain != nil {
+                    SettingsLink(title: "通行密钥", icon: "key") {
                         PasskeyView(repository: model.repository)
-                    } else {
-                        SettingsPage { ReportEmpty(title: "此版本未配置通行密钥关联域名。") }
-                            .navigationTitle("通行密钥")
                     }
+                    Divider()
                 }
-                Divider()
                 if let email = user?.email, !email.isEmpty {
                     SettingsLink(title: "重置密码", icon: "lock", index: 1) {
                         let session = model.repository.session

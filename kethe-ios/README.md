@@ -56,7 +56,11 @@ Swift 6、SwiftUI、iOS 17+，使用 Xcode 16 的同步目录。打开 `Kethe.xc
 
 ## 通行密钥
 
-1. Release 的 `PASSKEY_RP_ID` 为 `kethe.qyhever.com`，Debug 保留 `test.kethe.invalid`。生产后端设置 `PASSKEY_ORIGIN=https://kethe.qyhever.com`，使用标准 HTTPS 端口。API 地址单独配置。保留 `.invalid` 时隐藏通行密钥入口。
+使用免费 Personal Team 真机调试时，在 Xcode 的 Product → Scheme → Edit Scheme → Run → Info 选择 Debug，并为 Kethe 和 KetheWidget 选择同一个团队，开启自动签名。Debug 使用 `KetheDebug.entitlements`，仅保留 App Groups。`PASSKEY_RP_ID` 为空时，登录页和个人中心隐藏通行密钥入口。
+
+Release 需要支持 Associated Domains 的开发团队。
+
+1. Release 的 `PASSKEY_RP_ID` 为 `kethe.qyhever.com`。生产后端设置 `PASSKEY_ORIGIN=https://kethe.qyhever.com`，使用标准 HTTPS 端口。API 地址单独配置。
 2. 在 App ID 和签名配置中启用 Associated Domains。`Kethe.entitlements` 使用 `webcredentials:$(PASSKEY_RP_ID)`。在对应域名的 `/.well-known/apple-app-site-association` 提供以下 JSON，替换为真实的 App ID 前缀与该环境 Bundle ID。参考 [Apple 通行密钥文档](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys)。
 
 ```json
