@@ -98,9 +98,9 @@ actor RecordingFixture: Transport {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func parameter(_ key: String) -> String? { items.first { $0.name == key }?.value }
         let unit = ReportUnit(rawValue: parameter("view") ?? "year") ?? .year
-        let year = Int(parameter("year") ?? "")
-        let date = year.flatMap { LedgerTime.calendar.date(from: DateComponents(year: $0, month: 1, day: 1)) }
-        let period = ReportPeriod(date ?? Date(), unit: unit)
+        let period = parameter(unit.rawValue).flatMap { value in
+            ReportPeriod.options(for: unit).first { $0.label == value }
+        } ?? ReportPeriod(Date(), unit: unit)
         let start = parameter("startTime").flatMap(LedgerTime.parse) ?? period.range.start
         let end = parameter("endTime").flatMap(LedgerTime.parse) ?? period.range.end
         let account = parameter("accountId")

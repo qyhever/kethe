@@ -3,6 +3,26 @@ import Testing
 @testable import Kethe
 
 struct ReportTests {
+    @Test func selectablePeriods() throws {
+        let now = try #require(LedgerTime.parse("2024-12-29T16:00:00Z"))
+        let weeks = ReportPeriod.options(for: .week, now: now)
+        #expect(weeks.first?.label == "2025-W01")
+        #expect(weeks.last?.label == "2020-W01")
+        #expect(weeks[1].title(relativeTo: weeks[0]) == "上周")
+        #expect(weeks[2].caption(account: "现金", now: now) == "2024年第51周 · 现金")
+        let months = ReportPeriod.options(for: .month, now: now)
+        #expect(months.count == 60)
+        #expect(months.last?.label == "2020-01")
+        let years = ReportPeriod.options(for: .year, now: now)
+        #expect(years.map(\.label) == ["2024", "2023", "2022", "2021", "2020"])
+        var selection = ReportSelection()
+        selection.period = months[1]
+        selection.unit = .week
+        selection.period = weeks[1]
+        selection.unit = .month
+        #expect(selection.period == months[1])
+    }
+
     @Test func beijingLeapDayAndYear() throws {
         let date = try #require(LedgerTime.parse("2024-02-29T15:59:59Z"))
         let month = ReportPeriod(date, unit: .month)
@@ -24,7 +44,7 @@ struct ReportTests {
         #expect(period.buckets.count == 7)
         #expect(period.buckets.first == "2024-12-30")
         #expect(period.buckets.last == "2025-01-05")
-        #expect(period.caption(account: "现金", category: "工资") == "本周 · 现金 · 工资")
+        #expect(period.caption(account: "现金", category: "工资", now: date) == "本周 · 现金 · 工资")
         let filter = ChartScope(period: period, kind: .income, accountID: "9").filter(category: "3")
         let query = filter.query(page: 1)
         #expect(query.startTime == "2024-12-29T16:00:00Z")

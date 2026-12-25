@@ -12,6 +12,19 @@ enum ReportUnit: String, CaseIterable {
     }
 }
 
+struct ReportSelection {
+    var unit = ReportUnit.month
+    private var dates: [ReportUnit: Date] = [:]
+
+    var period: ReportPeriod {
+        get { ReportPeriod(dates[unit] ?? Date(), unit: unit) }
+        set {
+            dates[newValue.unit] = newValue == ReportPeriod(Date(), unit: newValue.unit)
+                ? nil : newValue.range.start
+        }
+    }
+}
+
 struct ReportPeriod: Equatable {
     let unit: ReportUnit
     let range: DateInterval
@@ -41,22 +54,45 @@ struct ReportPeriod: Equatable {
         }
     }
 
-    var title: String {
-        switch unit {
-        case .week:
-            "本周 · " + LedgerTime.label(range.start, format: "MM.dd") + " – " +
-                LedgerTime.label(range.end.addingTimeInterval(-1), format: "MM.dd")
-        case .month: "本月 · " + LedgerTime.label(range.start, format: "yyyy 年 M 月")
-        case .year: "今年 · " + label + " 年"
+    var previous: ReportPeriod {
+        ReportPeriod(range.start.addingTimeInterval(-1), unit: unit)
+    }
+
+    static func options(for unit: ReportUnit, now: Date = Date()) -> [ReportPeriod] {
+        // 1 月 4 日始终在 ISO 第一周内。
+        let first = ReportPeriod(LedgerTime.calendar.date(from: DateComponents(year: 2020, month: 1, day: 4))!,
+                                 unit: unit)
+        var period = ReportPeriod(now, unit: unit)
+        var result: [ReportPeriod] = []
+        while period.range.start >= first.range.start {
+            result.append(period)
+            period = period.previous
         }
+        return result
+    }
+
+    func title(relativeTo current: ReportPeriod) -> String {
+        if self == current { return unit == .year ? "今年" : "本" + unit.title }
+        if self == current.previous { return unit == .year ? "去年" : "上" + unit.title }
+        switch unit {
+        case .week: return label.replacingOccurrences(of: "-W", with: "年第") + "周"
+        case .month: return LedgerTime.label(range.start, format: "yyyy年M月")
+        case .year: return label + "年"
+        }
+    }
+
+    var weekDates: String {
+        LedgerTime.label(range.start, format: "MM.dd") + " – " +
+            LedgerTime.label(range.end.addingTimeInterval(-1), format: "MM.dd")
     }
 
     var parameters: [URLQueryItem] {
         [URLQueryItem(name: "view", value: unit.rawValue), URLQueryItem(name: unit.rawValue, value: label)]
     }
 
-    func caption(account: String?, category: String? = nil) -> String? {
-        let parts = [unit == .week ? "本周" : nil, account, category].compactMap { $0 }
+    func caption(account: String?, category: String? = nil, now: Date = Date()) -> String? {
+        let week = unit == .week ? title(relativeTo: ReportPeriod(now, unit: .week)) : nil
+        let parts = [week, account, category].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

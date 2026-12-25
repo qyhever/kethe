@@ -410,6 +410,40 @@ final class RecordingUITests: XCTestCase {
     }
 
     @MainActor
+    func testReportPeriodSelection() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        func tap(_ label: String) {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+            button.tap()
+        }
+        func select(_ title: String) {
+            tap("report.period")
+            let option = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout: 6))
+            option.tap()
+            XCTAssertTrue(app.buttons["report.period"].label.contains(title))
+        }
+        tap("图表")
+        select("上月")
+        XCTAssertTrue(app.staticTexts["暂无数据"].waitForExistence(timeout: 6))
+        tap("周")
+        select("上周")
+        tap("账户笔数")
+        XCTAssertTrue(app.buttons["report.period"].label.contains("上周"))
+        tap("年")
+        select("去年")
+        tap("月")
+        XCTAssertTrue(app.buttons["report.period"].label.contains("上月"))
+        tap("report.period")
+        tap("取消")
+        XCTAssertTrue(app.buttons["report.period"].label.contains("上月"))
+    }
+
+    @MainActor
     func testReportDrillDownAndAppearance() {
         continueAfterFailure = false
         for style in ["Light", "Dark"] {

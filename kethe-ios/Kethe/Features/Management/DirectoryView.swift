@@ -12,7 +12,7 @@ struct DirectoryView: View {
     @State private var byName = false
     @State private var choosingType = false
     @State private var adding = false
-    @State private var unit = ReportUnit.month
+    @State private var selection = ReportSelection()
     @State private var busy = false
     @State private var ready = false
     @State private var error: String?
@@ -38,7 +38,7 @@ struct DirectoryView: View {
                         if kind == .account {
                             DirectoryHero(title: "净资产", totals: AccountTotals(rows))
                             NavigationLink("交易笔数统计") {
-                                AccountActivityView(model: model, ledger: ledger, unit: $unit)
+                                AccountActivityView(model: model, ledger: ledger, selection: $selection)
                             }.buttonStyle(EntryActionStyle(primary: false))
                         }
                         if rows.isEmpty { ReportEmpty(title: "暂无" + kind.label) }

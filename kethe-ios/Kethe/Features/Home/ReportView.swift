@@ -4,7 +4,7 @@ struct ReportView: View {
     let model: AppModel
     let ledger: Ledger
     let yearly: Bool
-    @State private var unit = ReportUnit.month
+    @State private var selection = ReportSelection()
     @State private var kind = EntryKind.expense
     @State private var account: Account?
     @State private var choosing = false
@@ -14,7 +14,7 @@ struct ReportView: View {
         if yearly {
             AnnualBillView(model: model, ledger: ledger)
         } else {
-            let scope = ChartScope(period: ReportPeriod(Date(), unit: unit), kind: kind, accountID: account?.id)
+            let scope = ChartScope(period: selection.period, kind: kind, accountID: account?.id)
             ReportPage(model: model, ledger: ledger, scope: scope) {
                 try await model.repository.report(scope, ledger: ledger)
             } controls: {
@@ -24,7 +24,7 @@ struct ReportView: View {
                     }
                 }
                 ReportSegments(items: [EntryKind.expense, .income], selection: $kind, label: { $0.title })
-                ReportPeriodPicker(unit: $unit, period: scope.period) {
+                ReportPeriodPicker(selection: $selection) {
                     Button { choosing = true } label: {
                         HStack(spacing: 4) {
                             Text(account?.name ?? "全部账户").lineLimit(1)
@@ -38,7 +38,7 @@ struct ReportView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $counting) {
-                AccountActivityView(model: model, ledger: ledger, unit: $unit)
+                AccountActivityView(model: model, ledger: ledger, selection: $selection)
             }
             .sheet(isPresented: $choosing) {
                 ReportChoices(title: "选择账户") {
@@ -64,14 +64,14 @@ struct ReportView: View {
 struct AccountActivityView: View {
     let model: AppModel
     let ledger: Ledger
-    @Binding var unit: ReportUnit
+    @Binding var selection: ReportSelection
 
     var body: some View {
-        let period = ReportPeriod(Date(), unit: unit)
+        let period = selection.period
         ReportPage(model: model, ledger: ledger, scope: period) {
             try await model.repository.activity(period, ledger: ledger)
         } controls: {
-            ReportPeriodPicker(unit: $unit, period: period) { EmptyView() }
+            ReportPeriodPicker(selection: $selection) { EmptyView() }
         } content: { activity in
             if activity.list.isEmpty { ReportEmpty(title: "暂无账户") }
             else {
@@ -187,17 +187,80 @@ private struct ReportSegments<Item: Hashable>: View {
 }
 
 private struct ReportPeriodPicker<Action: View>: View {
-    @Binding var unit: ReportUnit
-    let period: ReportPeriod
+    @Binding var selection: ReportSelection
     @ViewBuilder let action: () -> Action
+    @State private var choosing = false
 
     var body: some View {
-        ReportSegments(items: ReportUnit.allCases, selection: $unit, label: { $0.title })
+        let period = selection.period
+        let current = ReportPeriod(Date(), unit: selection.unit)
+        ReportSegments(items: ReportUnit.allCases, selection: $selection.unit, label: { $0.title })
         HStack {
-            Text(period.title).bold().layoutPriority(1)
+            Button { choosing = true } label: {
+                HStack(spacing: 4) {
+                    Text(period.title(relativeTo: current)).bold()
+                    if period.unit == .week {
+                        Text(period.weekDates).font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    Image(systemName: "chevron.down").font(.caption)
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("report.period")
+            .layoutPriority(1)
+            .sheet(isPresented: $choosing) {
+                ReportPeriodSheet(period: $selection.period)
+            }
             Spacer(minLength: 4)
             action()
         }.font(.subheadline).frame(minHeight: 44).padding(.vertical, -10)
+    }
+}
+
+private struct ReportPeriodSheet: View {
+    @Binding var period: ReportPeriod
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let options = ReportPeriod.options(for: period.unit)
+        let current = options.first ?? period
+        NavigationStack {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: period.unit == .week ? 142 : 100))]) {
+                        ForEach(options, id: \.range.start) { option in
+                            let selected = option == period
+                            Button {
+                                period = option
+                                dismiss()
+                            } label: {
+                                VStack(spacing: 3) {
+                                    Text(option.title(relativeTo: current)).font(.subheadline.weight(.medium))
+                                    if option.unit == .week {
+                                        Text(option.weekDates).font(.caption)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .padding(.vertical, 4)
+                                .foregroundStyle(selected ? Color.white : Theme.ink)
+                                .background(selected ? Theme.blue : Theme.muted.opacity(0.1),
+                                            in: RoundedRectangle(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .accessibilityIdentifier("period." + option.label)
+                        }
+                    }.padding()
+                }
+                .onAppear { proxy.scrollTo(period.range.start, anchor: .center) }
+            }
+            .navigationTitle("选择" + period.unit.title + (period.unit == .week ? "次" : "份"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
