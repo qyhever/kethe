@@ -61,6 +61,8 @@ struct Entry: Codable, Identifiable, Equatable {
     let transactionTime: String
     let timePrecision: Int
     var iconKey: String? = nil
+    var iconColor: String? = nil
+    var svgContent: String? = nil
     let remark, categoryId, categoryName, parentCategoryName, targetAccountId, targetAccountName: String?
     let memberId, memberName, merchantId, merchantName, expenseProjectId, expenseProjectName: String?
 

@@ -158,9 +158,17 @@ actor RecordingFixture: Transport {
                 entries[index]["categoryId"] = ["3", "6", "7"][index]
                 entries[index]["accountId"] = index == 1 ? "2" : "1"
                 entries[index]["accountName"] = names[index == 1 ? "2" : "1"]
+                if index == 0 {
+                    entries[index]["parentCategoryName"] = categories["2"]
+                    entries[index]["memberName"] = "小明"
+                    entries[index]["merchantName"] = "食堂"
+                    entries[index]["iconColor"] = "#FF7A1A"
+                    entries[index]["svgContent"] = #"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 0 16 0H4Zm3 8h10M8 8V5m4 3V3m4 5V5"/></svg>"#
+                }
                 if index == 1 { entries[index]["expenseProjectId"] = "10" }
                 if index == 2 {
                     entries[index]["categoryName"] = categories["7"]
+                    entries[index]["iconKey"] = "breakfast"
                     entries[index]["remark"] = "早餐"
                 }
             }

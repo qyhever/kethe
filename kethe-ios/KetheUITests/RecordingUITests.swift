@@ -114,6 +114,9 @@ final class RecordingUITests: XCTestCase {
         let month = app.buttons["flow." + key]
         let entry = app.buttons["entry.9"]
         XCTAssertTrue(entry.waitForExistence(timeout: 6))
+        XCTAssertTrue(entry.label.contains("测试餐饮 · 午餐"))
+        XCTAssertTrue(entry.label.contains("12:30 · 现金"))
+        XCTAssertTrue(entry.label.contains("小明 · 食堂 · 午餐 · 牛肉饭"))
         XCTAssertTrue(year.label.contains("56.50"))
         month.tap()
         XCTAssertFalse(entry.exists)

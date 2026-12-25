@@ -77,44 +77,65 @@ struct RecentDayHeader: View {
     }
 }
 
+extension Entry {
+    private func joined(_ parts: String?...) -> String {
+        parts.compactMap { $0?.trimmed }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var rowTitle: String {
+        if transactionType == .transfer { return "转账" }
+        let title = joined(parentCategoryName, categoryName)
+        return title.isEmpty ? "未分类" : title
+    }
+
+    var rowSubject: String {
+        var account = accountName.isEmpty ? "未知账户" : accountName
+        if transactionType == .transfer {
+            account += " → " + (targetAccountName.flatMap { $0.isEmpty ? nil : $0 } ?? "未知账户")
+        }
+        guard timePrecision != 1, let date = LedgerTime.parse(transactionTime) else { return account }
+        return joined(LedgerTime.label(date, format: "HH:mm"), account)
+    }
+
+    var rowDetails: String { joined(memberName, merchantName, remark) }
+}
+
 struct RecentRow: View {
     let entry: Entry
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var icon: (name: String, tint: Color) {
-        if entry.transactionType == .transfer { return ("arrow.left.arrow.right", Theme.muted) }
-        return CategoryTile.symbol(entry.iconKey, kind: entry.transactionType)
-    }
-
-    private var subtitle: String {
-        [entry.accounts, entry.remark?.trimmed].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    private var amountColor: Color {
+        switch entry.transactionType {
+        case .expense: Theme.ink
+        case .income: Theme.adaptive(0x168357, 0x53d49a)
+        case .transfer: Theme.muted
+        }
     }
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon.name).font(.body)
-                .foregroundStyle(icon.tint).frame(width: 38, height: 38)
-                .background(icon.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 14))
-                .accessibilityHidden(true)
+            EntryIcon(entry: entry)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) :
                 AnyLayout(HStackLayout(spacing: 8))
             layout {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.categoryName ?? entry.transactionType.title).font(.subheadline)
-                    Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .trailing, spacing: 4) {
-                    let sign = entry.transactionType == .income ? "+" : entry.transactionType == .expense ? "−" : ""
-                    Text(sign + entry.amount.yuan.homeAmount)
-                        .font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.5)
-                        .foregroundStyle(entry.transactionType == .income ? Theme.blue : Theme.ink)
-                    if entry.timePrecision != 1, let time = LedgerTime.parse(entry.transactionTime) {
-                        Text(LedgerTime.label(time, format: "HH:mm")).font(.footnote).foregroundStyle(Theme.muted)
+                    Text(entry.rowTitle).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(entry.rowSubject).foregroundStyle(Theme.muted)
+                    let details = entry.rowDetails
+                    if !details.isEmpty {
+                        Text(details).foregroundStyle(Theme.muted)
                     }
-                }.monospacedDigit().layoutPriority(1)
+                }
+                .font(.footnote).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                let sign = entry.transactionType == .income ? "+" : entry.transactionType == .expense ? "−" : ""
+                Text(sign + "¥ " + entry.amount.yuan.homeAmount)
+                    .font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5)
+                    .foregroundStyle(amountColor).monospacedDigit().layoutPriority(1)
             }
         }
-        .padding(.horizontal, 15).padding(.vertical, 13)
+        .padding(.horizontal, 15).padding(.vertical, 10)
+        .frame(minHeight: 88)
         .contentShape(Rectangle()).privacySensitive()
         .accessibilityElement(children: .combine)
     }

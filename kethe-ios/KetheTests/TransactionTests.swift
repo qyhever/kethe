@@ -3,6 +3,33 @@ import Testing
 @testable import Kethe
 
 struct TransactionTests {
+    @Test func rowShowsCategoryTimeAndDetails() throws {
+        let data = Data("""
+        {"id":"9","ledgerId":"7","accountId":"4","accountName":"现金","transactionType":1,
+         "amount":"3520","transactionTime":"2026-12-31T16:05:00Z","timePrecision":2,
+         "parentCategoryName":"餐饮","categoryName":"晚餐","memberName":"小明",
+         "merchantName":"小店","remark":"  牛肉饭  ","iconColor":"#FF7A1A","svgContent":"<svg/>"}
+        """.utf8)
+        let entry = try JSONDecoder().decode(Entry.self, from: data)
+        #expect(entry.rowTitle == "餐饮 · 晚餐")
+        #expect(entry.rowSubject == "00:05 · 现金")
+        #expect(entry.rowDetails == "小明 · 小店 · 牛肉饭")
+        #expect(entry.iconColor == "#FF7A1A")
+        #expect(entry.svgContent == "<svg/>")
+    }
+
+    @Test func dateOnlyTransferOmitsTimeAndEmptyDetails() throws {
+        let data = Data("""
+        {"id":"9","ledgerId":"7","accountId":"4","accountName":"现金","transactionType":3,
+         "targetAccountName":"银行卡","amount":"3520","transactionTime":"2026-12-31T16:00:00Z",
+         "timePrecision":1,"remark":"  "}
+        """.utf8)
+        let entry = try JSONDecoder().decode(Entry.self, from: data)
+        #expect(entry.rowTitle == "转账")
+        #expect(entry.rowSubject == "现金 → 银行卡")
+        #expect(entry.rowDetails.isEmpty)
+    }
+
     @Test func centsAndPrecision() throws {
         #expect(Money.cents("100.00") == "10000")
         #expect(Money.cents("35.2") == "3520")

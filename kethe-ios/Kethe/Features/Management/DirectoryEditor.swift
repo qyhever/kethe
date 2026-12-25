@@ -228,7 +228,7 @@ struct DirectoryIcon: View {
     let icon: BusinessIcon
 
     var body: some View {
-        SVGImage(content: icon.standaloneSVG)
+        SVGImage(content: icon.svgContent.standaloneSVG)
             .id(icon.id)
             .frame(width: 30, height: 30)
             .allowsHitTesting(false)
@@ -236,11 +236,11 @@ struct DirectoryIcon: View {
     }
 }
 
-private extension BusinessIcon {
+extension String {
     // The catalog sanitizer strips URL attributes, including the SVG namespace.
     var standaloneSVG: String {
-        guard !svgContent.contains("xmlns="), let tag = svgContent.range(of: "<svg") else { return svgContent }
-        return svgContent.replacingCharacters(in: tag, with: #"<svg xmlns="http://www.w3.org/2000/svg""#)
+        guard !contains("xmlns="), let tag = range(of: "<svg") else { return self }
+        return replacingCharacters(in: tag, with: #"<svg xmlns="http://www.w3.org/2000/svg""#)
     }
 }
 
