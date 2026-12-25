@@ -94,7 +94,7 @@ struct EntryPage: Decodable {
 struct EntryQuery: Encodable, Equatable {
     let startTime, endTime: String?
     let currentPage: Int
-    let pageSize = 30
+    let pageSize: Int
     var transactionType: EntryKind?
     var accountIds: [String]?
     var minAmount, maxAmount: String?
@@ -110,6 +110,7 @@ struct EntryQuery: Encodable, Equatable {
         startTime = start?.ISO8601Format()
         endTime = end?.ISO8601Format()
         currentPage = page
+        pageSize = 30
     }
 
     init(month: Date, page: Int) {
@@ -122,9 +123,7 @@ struct EntryQuery: Encodable, Equatable {
 
     init(checking body: EntryBody) {
         let minute = LedgerTime.calendar.dateInterval(of: .minute, for: body.date)!
-        startTime = minute.start.ISO8601Format()
-        endTime = minute.end.ISO8601Format()
-        currentPage = 1
+        self.init(range: minute)
         transactionType = body.transactionType
         accountIds = [body.accountId]
         minAmount = body.amount
