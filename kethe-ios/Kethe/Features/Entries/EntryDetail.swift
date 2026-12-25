@@ -1,22 +1,58 @@
 import SwiftUI
 
+struct EntryEditTarget: Identifiable {
+    let id: String
+    let ledger: Ledger
+}
+
 struct EntryDetail: View {
     let model: AppModel
     let ledger: Ledger
     let id: String
     var editOnOpen = false
     var deleteOnOpen = false
-    @State private var openedEditor = false
     @Environment(\.dismiss) private var dismiss
     @State private var entry: Entry?
-    @State private var editing: Entry?
     @State private var error: String?
+    @State private var editing: Entry?
     @State private var deleteAfterDismiss = false
     @State private var confirm = false
     @State private var busy = false
     @State private var checking = false
 
     var body: some View {
+        Group {
+            if editOnOpen && !ledger.isArchived && model.selected == ledger && !checking {
+                if let entry {
+                    EntryEditor(model: model, ledger: ledger, original: entry,
+                                onDelete: { Task { await remove(entry) } })
+                        .disabled(busy)
+                        .interactiveDismissDisabled(busy)
+                        .alert("删除失败", isPresented: Binding(
+                            get: { error != nil }, set: { if !$0 { error = nil } }
+                        )) { Button("好", role: .cancel) {} } message: { Text(error ?? "") }
+                } else {
+                    Group {
+                        if let error {
+                            RetryView(message: error) { Task { await load() } }
+                        } else { LoadingView() }
+                    }
+                    .navigationTitle(ledger.name + " · 编辑流水")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("关闭") { dismiss() } }
+                }
+            } else {
+                details
+            }
+        }
+        .task {
+            await load()
+            if deleteOnOpen, !ledger.isArchived, model.selected == ledger,
+               !Task.isCancelled, entry != nil { confirm = true }
+        }
+    }
+
+    private var details: some View {
         List {
             if let error {
                 RetryView(message: error) { Task { await load() } }
@@ -49,27 +85,19 @@ struct EntryDetail: View {
         .navigationTitle("流水详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("关闭") { dismiss() }.disabled(busy) }
-        .task {
-            await load()
-            if (editOnOpen || deleteOnOpen), !openedEditor, !ledger.isArchived, model.selected == ledger,
-               !Task.isCancelled, let entry {
-                openedEditor = true
-                if deleteOnOpen { confirm = true } else { editing = entry }
-            }
-        }
         .sheet(item: $editing, onDismiss: {
             if deleteAfterDismiss, let entry {
                 deleteAfterDismiss = false
                 Task { await remove(entry) }
-            } else if editOnOpen {
-                dismiss()
             } else {
                 Task { await load() }
             }
         }) { item in
             NavigationStack {
-                EntryEditor(model: model, ledger: ledger, original: item,
-                            onDelete: { deleteAfterDismiss = true })
+                EntryEditor(model: model, ledger: ledger, original: item) {
+                    deleteAfterDismiss = true
+                    editing = nil
+                }
             }
         }
     }

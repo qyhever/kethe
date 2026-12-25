@@ -5,6 +5,7 @@ struct HomeView: View {
     let openChart: () -> Void
     @ScaledMetric(relativeTo: .title2) private var headingSize: CGFloat = 24
     @State private var detailID: String?
+    @State private var editTarget: EntryEditTarget?
     @State private var choosing = false
     @State private var managing = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -55,9 +56,14 @@ struct HomeView: View {
         .foregroundStyle(Theme.ink)
         .background(Theme.canvas.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $editTarget) { target in
+            NavigationStack {
+                EntryDetail(model: model, ledger: target.ledger, id: target.id, editOnOpen: true)
+            }
+        }
         .navigationDestination(item: $detailID) { id in
             if let ledger = model.selected {
-                EntryDetail(model: model, ledger: ledger, id: id, editOnOpen: !ledger.isArchived)
+                EntryDetail(model: model, ledger: ledger, id: id)
             }
         }
         .navigationDestination(isPresented: $managing) { LedgerManager(model: model) }
@@ -155,7 +161,10 @@ struct HomeView: View {
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 23))
         }
         ForEach(RecentDay.groups(recent.list)) { day in
-            RecentDayCard(day: day) { detailID = $0 }
+            RecentDayCard(day: day) { id in
+                if ledger.isArchived { detailID = id }
+                else { editTarget = EntryEditTarget(id: id, ledger: ledger) }
+            }
         }
         NavigationLink {
             EntryList(model: model, ledger: ledger)

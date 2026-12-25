@@ -53,7 +53,7 @@ struct EntryEditor: View {
             Button("继续编辑", role: .cancel) {}
         }
         .confirmationDialog("删除这笔流水？", isPresented: $deleting, titleVisibility: .visible) {
-            Button("确认删除", role: .destructive) { onDelete?(); dismiss() }
+            Button("确认删除", role: .destructive) { onDelete?() }
         }
         .alert(validation ?? "", isPresented: Binding(get: { validation != nil }, set: { if !$0 { validation = nil } })) {
             Button("好", role: .cancel) {}

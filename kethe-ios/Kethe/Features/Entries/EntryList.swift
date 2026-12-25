@@ -33,6 +33,7 @@ struct EntryList: View {
     @State private var initialMonth = EntryPeriod.month.interval(at: Date())!
     @State private var options: EntryOptions?
     @State private var detailID: String?
+    @State private var editTarget: EntryEditTarget?
     @State private var deleting = false
     @State private var recording = false
     @State private var filtering = false
@@ -84,8 +85,13 @@ struct EntryList: View {
         .onAppear {
             if searching && !didFocus { didFocus = true; focused = true }
         }
+        .sheet(item: $editTarget) { target in
+            NavigationStack {
+                EntryDetail(model: model, ledger: target.ledger, id: target.id, editOnOpen: true)
+            }
+        }
         .navigationDestination(item: $detailID) { id in
-            EntryDetail(model: model, ledger: ledger, id: id, editOnOpen: writable && !deleting,
+            EntryDetail(model: model, ledger: ledger, id: id,
                         deleteOnOpen: writable && deleting)
         }
         .sheet(isPresented: $recording) {
@@ -281,7 +287,10 @@ struct EntryList: View {
     }
 
     private func row(_ item: Entry) -> some View {
-        Button { deleting = false; detailID = item.id } label: { RecentRow(entry: item) }
+        Button {
+            if writable { editTarget = EntryEditTarget(id: item.id, ledger: ledger) }
+            else { deleting = false; detailID = item.id }
+        } label: { RecentRow(entry: item) }
             .buttonStyle(.plain).accessibilityIdentifier("entry." + item.id)
             .listRowInsets(EdgeInsets()).listRowSeparatorTint(Theme.line)
             .swipeActions(allowsFullSwipe: false) {
@@ -289,7 +298,7 @@ struct EntryList: View {
                     Button { deleting = true; detailID = item.id } label: {
                         Label("删除", systemImage: "trash")
                     }.tint(.red)
-                    Button { deleting = false; detailID = item.id } label: {
+                    Button { editTarget = EntryEditTarget(id: item.id, ledger: ledger) } label: {
                         Label("编辑", systemImage: "pencil")
                     }.tint(Theme.blue)
                 }
