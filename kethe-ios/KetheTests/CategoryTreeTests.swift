@@ -13,7 +13,7 @@ struct CategoryTreeTests {
          {"id":"f","name":"己","categoryType":1,"isEnabled":false,"children":[
           {"id":"g","name":"庚","categoryType":1,"isEnabled":true}]}]
         """.utf8)
-        let categories = try JSONDecoder().decode([Category].self, from: data)
+        let categories = try JSONDecoder().decode([Kethe.Category].self, from: data)
         let rows = try JSONDecoder().decode([DirectoryItem].self, from: data)
         let tree = CategoryTree(categories, kind: .expense)
         #expect(tree.initialExpansion == ["a"])

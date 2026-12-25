@@ -76,6 +76,35 @@ final class RecordingUITests: XCTestCase {
     }
 
     @MainActor
+    func testFlowDisclosure() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        XCTAssertTrue(app.buttons["流水"].waitForExistence(timeout: 6))
+        app.buttons["流水"].tap()
+        let date = DateFormatter()
+        date.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        date.locale = Locale(identifier: "en_US_POSIX")
+        date.dateFormat = "yyyy-MM"
+        let key = date.string(from: Date())
+        let year = app.buttons["flow." + String(key.prefix(4))]
+        let month = app.buttons["flow." + key]
+        let entry = app.buttons["entry.9"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 6))
+        XCTAssertTrue(year.label.contains("56.50"))
+        month.tap()
+        XCTAssertFalse(entry.exists)
+        year.tap()
+        XCTAssertFalse(month.exists)
+        year.tap()
+        XCTAssertTrue(month.exists)
+        XCTAssertFalse(entry.exists)
+        month.tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 3))
+    }
+
+    @MainActor
     func testLunchFilterAndReset() {
         continueAfterFailure = false
         for style in ["Light", "Dark"] { checkLunchFilter(style) }

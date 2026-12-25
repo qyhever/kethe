@@ -30,7 +30,7 @@ struct EntryFilterTests {
           {"id":"3","name":"午餐","categoryType":1,"isEnabled":true},
           {"id":"4","name":"早餐","categoryType":1,"isEnabled":true}]}
         """.utf8)
-        let root = try JSONDecoder().decode(Category.self, from: data)
+        let root = try JSONDecoder().decode(Kethe.Category.self, from: data)
         let children = try #require(root.children)
         var applied = EntryFilter(minimum: "20", kind: .expense, accounts: ["9", "1"])
         applied.toggle(root, child: children[0])
@@ -69,9 +69,13 @@ struct EntryFilterTests {
     @Test func summaryIsIndependentOfPageRows() throws {
         let data = Data("""
         {"list":[],"total":30,"currentPage":2,"pageSize":30,
-         "summaries":[{"months":[{"month":"2026-12","income":"0","expense":"3250","balance":"-3250"}]}]}
+         "summaries":[{"year":"2026","balance":"6750","months":[
+           {"month":"2026-12","income":"0","expense":"3250","balance":"-3250"},
+           {"month":"2026-01","income":"10000","expense":"0","balance":"10000"}]}]}
         """.utf8)
         let page = try JSONDecoder().decode(EntryPage.self, from: data)
+        #expect(page.summaries?.first?.year == "2026")
+        #expect(page.summaries?.first?.balance.input == "67.50")
         #expect(page.summaries?.first?.months.first?.balance.input == "-32.50")
     }
 }

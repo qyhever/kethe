@@ -83,10 +83,15 @@ actor RecordingFixture: Transport {
             return ["month": key, "income": String(income), "expense": String(expense),
                     "balance": String(income - expense)]
         }
+        let years = Dictionary(grouping: summaries) { String(($0["month"] ?? "").prefix(4)) }
+            .map { year, months -> [String: Any] in
+                let balance = months.reduce(0) { $0 + (Int($1["balance"] ?? "") ?? 0) }
+                return ["year": year, "balance": String(balance), "months": months]
+            }
         let page = query["currentPage"] as? Int ?? 1
         let size = query["pageSize"] as? Int ?? 30
         return ["list": Array(matches.dropFirst((page - 1) * size).prefix(size)),
-                "total": matches.count, "currentPage": page, "pageSize": size, "summaries": [["months": summaries]]]
+                "total": matches.count, "currentPage": page, "pageSize": size, "summaries": years]
     }
 
     private func report(_ url: URL, rows: [[String: Any]]) throws -> [String: Any] {

@@ -128,8 +128,11 @@ struct EntryFilters: View {
                 } else {
                     Text("筛选").font(.title2.bold())
                     Spacer()
-                    Button("重置") { typing = false; draft = EntryFilter() }
-                        .foregroundStyle(Theme.blue).frame(minHeight: 44)
+                    Button("重置") {
+                        typing = false
+                        draft = EntryFilter()
+                        draft.select(.year)
+                    }.foregroundStyle(Theme.blue).frame(minHeight: 44)
                 }
             }.frame(minHeight: 58)
             ScrollView {

@@ -85,7 +85,11 @@ struct EntryMonth: Decodable {
 }
 
 struct EntryPage: Decodable {
-    struct Year: Decodable { let months: [EntryMonth] }
+    struct Year: Decodable {
+        let year: String
+        let balance: Money
+        let months: [EntryMonth]
+    }
     let summaries: [Year]?
     let list: [Entry]
     let total, currentPage, pageSize: Int

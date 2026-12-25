@@ -30,7 +30,7 @@ struct EntryList: View {
     var searching = false
     @FocusState private var focused: Bool
     @State private var applied: EntryFilter?
-    @State private var initialMonth = EntryPeriod.month.interval(at: Date())!
+    @State private var initialYear = EntryPeriod.year.interval(at: Date())!
     @State private var options: EntryOptions?
     @State private var detailID: String?
     @State private var editTarget: EntryEditTarget?
@@ -43,7 +43,9 @@ struct EntryList: View {
     @State private var exportError: String?
     @State private var total = 0
     @State private var items: [Entry] = []
-    @State private var months: [EntryMonth] = []
+    @State private var summaries: [EntryPage.Year] = []
+    @State private var collapsedYears = Set<String>()
+    @State private var collapsedMonths = Set<String>()
     @State private var next = 1
     @State private var hasMore = false
     @State private var loading = false
@@ -62,8 +64,8 @@ struct EntryList: View {
         if let applied { return applied }
         if let report { return report }
         if let link { return EntryFilter(link: link) }
-        var value = EntryFilter(range: initialMonth)
-        value.period = .month
+        var value = EntryFilter(range: initialYear)
+        value.period = .year
         return value
     }
 
@@ -197,7 +199,7 @@ struct EntryList: View {
 
     private var results: some View {
         List {
-            if applied == nil, let caption, summary.isEmpty, caption != months.first?.month {
+            if applied == nil, let caption, summary.isEmpty, caption != summaries.first?.months.first?.month {
                 Text(caption).font(.headline).listRowBackground(Color.clear)
             }
             if !summary.isEmpty {
@@ -218,14 +220,22 @@ struct EntryList: View {
                 .buttonStyle(.plain).accessibilityHint("清除关联资料和金额条件")
                 .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
-            ForEach(days) { group in
+            ForEach(years, id: \.key) { year in
+                let totals = summaries.first { $0.year == year.key }
                 Section {
-                    RecentDayHeader(day: group.day, partial: hasMore && group.day.items.last?.id == items.last?.id)
-                        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
-                    ForEach(group.day.items) { item in row(item) }
-                } header: {
-                    if let month = group.month { monthHeader(month) }
-                }.listRowBackground(Theme.surface)
+                    disclosure(year.key, collapsed: $collapsedYears) {
+                        Text(year.key == "未知年份" ? year.key : year.key + "年").font(.title2.bold())
+                        Spacer()
+                        Text("结余 " + amount(totals?.balance)).font(.headline)
+                    }
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                }
+                if !collapsedYears.contains(year.key) {
+                    ForEach(year.value, id: \.key) { month in
+                        monthSection(month.key, days: month.value,
+                                     totals: totals?.months.first { $0.month == month.key })
+                    }
+                }
             }
             if loading { LoadingView() }
             else if let error { RetryView(message: error) { Task { await load(page: next) } } }
@@ -245,45 +255,65 @@ struct EntryList: View {
         .id(revision)
     }
 
-    private struct Group: Identifiable {
-        let day: RecentDay
-        let month: String?
-        var id: Date? { day.id }
+    private typealias MonthGroup = (key: String, value: [RecentDay])
+
+    private var years: [(key: String, value: [MonthGroup])] {
+        let months = Dictionary(grouping: RecentDay.groups(items, limit: .max)) { day in
+            day.id.map { LedgerTime.label($0, format: "yyyy-MM") } ?? "未知月份"
+        }.sorted { $0.key > $1.key }
+        return Dictionary(grouping: months) { month in
+            month.key == "未知月份" ? "未知年份" : String(month.key.prefix(4))
+        }.sorted { $0.key > $1.key }
     }
 
-    private var days: [Group] {
-        var previous = ""
-        return RecentDay.groups(items, limit: .max).map { day in
-            let key = day.id.map { LedgerTime.label($0, format: "yyyy-MM") } ?? "未知月份"
-            defer { previous = key }
-            return Group(day: day, month: previous == key ? nil : key)
+    private func amount(_ money: Money?) -> String {
+        money.map { "¥ " + $0.yuan.homeAmount } ?? "—"
+    }
+
+    private func disclosure<Content: View>(_ key: String, collapsed: Binding<Set<String>>,
+                                           @ViewBuilder label: () -> Content) -> some View {
+        let folded = collapsed.wrappedValue.contains(key)
+        return Button {
+            if folded { collapsed.wrappedValue.remove(key) }
+            else { collapsed.wrappedValue.insert(key) }
+        } label: {
+            HStack(spacing: 10) {
+                label()
+                Image(systemName: folded ? "chevron.down" : "chevron.up")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+            .foregroundStyle(Theme.ink).monospacedDigit().privacySensitive()
+            .frame(minHeight: 44).contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityValue(folded ? "已折叠" : "已展开")
+        .accessibilityIdentifier("flow." + key)
     }
 
-    private func monthTitle(_ key: String) -> String {
-        let parts = key.split(separator: "-")
-        guard parts.count == 2, let number = Int(parts[1]) else { return key }
-        let currentYear = LedgerTime.label(Date(), format: "yyyy")
-        let prefix = parts[0] == currentYear ? "" : String(parts[0]) + " 年 "
-        return prefix + String(number) + " 月"
-    }
-
-    private func monthHeader(_ key: String) -> some View {
-        let month = months.first { $0.month == key }
-        return VStack(spacing: 10) {
-            HStack {
-                Text(monthTitle(key)).font(.title3.bold())
-                Spacer()
-                Text("结余 " + (month.map { "¥ " + $0.balance.yuan.homeAmount } ?? "—")).bold()
-            }.foregroundStyle(Theme.ink)
-            HStack {
-                Text("支出 " + (month.map { "¥ " + $0.expense.yuan.homeAmount } ?? "—"))
-                Spacer()
-                Text("收入 " + (month.map { "¥ " + $0.income.yuan.homeAmount } ?? "—")).foregroundStyle(Theme.blue)
-            }.foregroundStyle(Theme.muted)
-        }
-        .font(.subheadline).monospacedDigit().privacySensitive().textCase(nil)
-        .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 6, trailing: 0))
+    private func monthSection(_ key: String, days: [RecentDay], totals: EntryMonth?) -> some View {
+        Section {
+            disclosure(key, collapsed: $collapsedMonths) {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let number = Int(key.suffix(2)) {
+                        Text("\(number)月").font(.title3.bold())
+                        Text(String(key.prefix(4))).font(.caption).foregroundStyle(Theme.muted)
+                    } else { Text(key) }
+                }.fixedSize()
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text(amount(totals?.balance)).font(.headline)
+                    Text("收入 " + amount(totals?.income) + "  |  支出 " + amount(totals?.expense))
+                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
+                }
+            }
+            if !collapsedMonths.contains(key) {
+                ForEach(days) { day in
+                    RecentDayHeader(day: day, partial: hasMore && day.items.last?.id == items.last?.id)
+                        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                    ForEach(day.items) { item in row(item) }
+                }
+            }
+        }.listRowBackground(Theme.surface)
     }
 
     private func row(_ item: Entry) -> some View {
@@ -353,7 +383,9 @@ struct EntryList: View {
             if !restoring {
                 loaded = nil
                 items = []
-                months = []
+                summaries = []
+                collapsedYears = []
+                collapsedMonths = []
                 next = 1
                 hasMore = false
             }
@@ -373,7 +405,7 @@ struct EntryList: View {
                 if index == lastPage || !more {
                     loaded = target
                     total = result.total
-                    months = result.summaries?.flatMap(\.months) ?? []
+                    summaries = result.summaries ?? []
                     items = rows
                     next = index + 1
                     hasMore = more
