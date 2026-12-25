@@ -2,6 +2,33 @@ import XCTest
 
 final class RecordingUITests: XCTestCase {
     @MainActor
+    func testNewLedgerTemplatePicker() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+
+        for label in ["测试账本", "账本管理", "新增"] {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+            button.tap()
+        }
+        XCTAssertTrue(app.staticTexts["账本模板"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["账本名称"].exists)
+        let standard = app.buttons.matching(NSPredicate(format: "label CONTAINS '生活、家庭、个人'")).firstMatch
+        XCTAssertTrue(standard.waitForExistence(timeout: 6))
+        standard.tap()
+        let picker = app.navigationBars["选择账本模板"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 6))
+        let simple = app.buttons.matching(NSPredicate(format: "label CONTAINS '日常、极简'")).firstMatch
+        XCTAssertTrue(simple.waitForExistence(timeout: 6))
+        simple.tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(simple.exists)
+        XCTAssertFalse(standard.exists)
+    }
+
+    @MainActor
     func testPersonalManagementAndLogout() {
         continueAfterFailure = false
         for style in ["Light", "Dark"] {

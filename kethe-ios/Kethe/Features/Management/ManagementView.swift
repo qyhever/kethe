@@ -47,6 +47,18 @@ struct LedgerManager: View {
 
 private struct LedgerTemplate: Identifiable, Decodable {
     let id, name, description: String
+
+    var icon: String {
+        switch id {
+        case "simple": "list.bullet"
+        case "renovation": "hammer"
+        case "car": "car"
+        case "education": "graduationcap"
+        case "business": "briefcase"
+        case "pet": "pawprint"
+        default: "book"
+        }
+    }
 }
 
 private struct LedgerEditor: View {
@@ -54,7 +66,8 @@ private struct LedgerEditor: View {
     let item: Ledger?
     var openHome: (() -> Void)? = nil
     @State private var templates: [LedgerTemplate] = []
-    @State private var template = ""
+    @State private var template: LedgerTemplate?
+    @State private var choosingTemplate = false
     @State private var name = ""
     @State private var confirming = false
     @State private var busy = false
@@ -63,22 +76,30 @@ private struct LedgerEditor: View {
 
     var body: some View {
         SettingsPage {
-            VStack(spacing: 0) {
+            if let item {
                 LabeledContent("账本名称") {
-                    TextField("最多 32 个字符", text: $name).disabled(item?.isArchived == true)
-                }.settingsField()
-                if item == nil {
+                    TextField("最多 32 个字符", text: $name).disabled(item.isArchived)
+                }.settingsField().reportCard()
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("账本名称").font(.subheadline.weight(.medium))
+                    TextField("最多 32 个字符", text: $name)
+                        .accessibilityLabel("账本名称")
+                        .frame(minHeight: 44)
                     Divider()
-                    if templates.isEmpty {
-                        Button("加载模板") { Task { await loadTemplates() } }.padding()
-                    } else {
-                        Picker("模板", selection: $template) {
-                            ForEach(templates) { Text($0.name).tag($0.id) }
-                        }.pickerStyle(.menu).settingsField()
-                        Text(templates.first { $0.id == template }?.description ?? "").font(.caption).padding()
+                    Text("账本模板").font(.subheadline.weight(.medium))
+                    if let template {
+                        Button { choosingTemplate = true } label: {
+                            HStack {
+                                templateDetails(template)
+                                Image(systemName: "chevron.down").foregroundStyle(Theme.muted)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    } else if !busy {
+                        Button("加载模板") { Task { await loadTemplates() } }
                     }
-                }
-            }.reportCard()
+                }.padding(16).reportCard()
+            }
             if let message { Text(message).foregroundStyle(.red) }
             if busy { ProgressView() }
             if item?.isArchived == true {
@@ -87,7 +108,7 @@ private struct LedgerEditor: View {
             } else {
                 Button("保存") { Task { await save(archive: nil) } }
                     .buttonStyle(EntryActionStyle(primary: true))
-                    .disabled(!(1...32).contains(name.trimmed.count) || (item == nil && template.isEmpty))
+                    .disabled(!(1...32).contains(name.trimmed.count) || (item == nil && template == nil))
                 if item?.isDefault == false {
                     Button("归档账本", role: .destructive) { confirming = true }
                 }
@@ -99,10 +120,45 @@ private struct LedgerEditor: View {
         .task {
             if let item { name = item.name } else { await loadTemplates() }
         }
+        .sheet(isPresented: $choosingTemplate) { templatePicker }
         .confirmationDialog("归档后仅可查看历史，当前账本归档后将切回默认账本。",
                             isPresented: $confirming, titleVisibility: .visible) {
             Button("确认归档", role: .destructive) { Task { await save(archive: true) } }
         }
+    }
+
+    private func templateDetails(_ option: LedgerTemplate) -> some View {
+        HStack(spacing: 12) {
+            SettingsTile(icon: option.icon)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(option.name).foregroundStyle(Theme.ink)
+                Text(option.description).font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+        }.multilineTextAlignment(.leading)
+    }
+
+    private var templatePicker: some View {
+        NavigationStack {
+            List(templates) { option in
+                Button {
+                    template = option
+                    choosingTemplate = false
+                } label: {
+                    HStack {
+                        templateDetails(option)
+                        if template?.id == option.id {
+                            Image(systemName: "checkmark").foregroundStyle(Theme.blue)
+                        }
+                    }.padding(.vertical, 4).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(template?.id == option.id ? .isSelected : [])
+            }
+            .navigationTitle("选择账本模板").navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
     }
 
     private func loadTemplates() async {
@@ -111,7 +167,7 @@ private struct LedgerEditor: View {
         defer { busy = false }
         do {
             templates = try await model.repository.authorized("ledgers/templates")
-            template = templates.first?.id ?? ""
+            template = templates.first { $0.id == "standard" } ?? templates.first
             message = nil
         } catch { message = error.localizedDescription }
     }
@@ -125,7 +181,7 @@ private struct LedgerEditor: View {
             let isArchived: Bool?
         }
         let changes = Changes(name: archive == nil ? name.trimmed : nil,
-                              templateId: item == nil ? template : nil, isArchived: archive)
+                              templateId: item == nil ? template?.id : nil, isArchived: archive)
         do {
             let saved: Ledger = try await model.repository.authorized(
                 item.map { "ledgers/\($0.id)" } ?? "ledgers",

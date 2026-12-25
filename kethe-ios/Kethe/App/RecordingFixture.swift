@@ -205,6 +205,9 @@ actor RecordingFixture: Transport {
             let cash: [String: Any] = ["value": 1, "label": "现金", "defaultNature": 1, "subTypes": [Int](),
                                        "supportsInstitution": false, "supportsCreditLimit": false]
             result = ["accountTypes": [cash], "accountIcons": [[String: Any]]()]
+        case "/ledgers/templates":
+            result = [["id": "simple", "name": "简单账本", "description": "日常、极简"],
+                      ["id": "standard", "name": "标准账本", "description": "生活、家庭、个人"]]
         case "/ledgers":
             result = [["id": "1", "name": "测试账本", "isDefault": true, "isArchived": false],
                       ["id": "2", "name": "历史账本", "isDefault": false, "isArchived": true]]
