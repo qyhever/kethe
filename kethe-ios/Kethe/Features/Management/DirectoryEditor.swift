@@ -228,8 +228,9 @@ struct DirectoryIcon: View {
     let icon: BusinessIcon
 
     var body: some View {
-        SVGImage(content: icon.svgContent.standaloneSVG)
-            .id(icon.id)
+        let svg = icon.scene == "account" ? icon.coloredSVG : icon.svgContent
+        SVGImage(content: svg.standaloneSVG)
+            .id(svg)
             .frame(width: 30, height: 30)
             .allowsHitTesting(false)
             .accessibilityLabel(icon.iconName)
