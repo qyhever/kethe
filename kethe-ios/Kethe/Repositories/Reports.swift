@@ -147,6 +147,7 @@ struct Distribution: Decodable {
 struct AccountActivity: Decodable {
     struct Row: Decodable {
         let accountId, accountName: String
+        let iconKey: String?
         let totalCount: Int
     }
     let list: [Row]
@@ -217,7 +218,8 @@ extension Repository {
         // The aggregate endpoint only accepts months and years.
         let accounts = try await accounts()
         var counts: [String: Int] = [:]
-        var names = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
+        let accountsByID = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0) })
+        var names = accountsByID.mapValues(\.name)
         var seen = Set<String>()
         var page = 1
         while true {
@@ -233,8 +235,10 @@ extension Repository {
             guard !result.list.isEmpty else { throw APIError.invalidResponse }
             page += 1
         }
-        let rows = names.map { AccountActivity.Row(accountId: $0.key, accountName: $0.value,
-                                                     totalCount: counts[$0.key, default: 0]) }
+        let rows = names.map { id, name in
+            AccountActivity.Row(accountId: id, accountName: name, iconKey: accountsByID[id]?.iconKey,
+                                totalCount: counts[id, default: 0])
+        }
         return AccountActivity(list: rows.sorted {
             $0.totalCount == $1.totalCount ? $0.accountId < $1.accountId : $0.totalCount > $1.totalCount
         })

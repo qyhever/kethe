@@ -62,6 +62,17 @@ struct DirectoryItem: Decodable, Identifiable {
 struct BusinessIcon: Decodable, Identifiable {
     let id, scene, iconKey, iconName, svgContent: String
     let isDefault, isEnabled: Bool
+    let color: String?
+
+    var coloredSVG: String {
+        guard let color, color.wholeMatch(of: /#[0-9a-fA-F]{6}/) != nil,
+              let end = svgContent.firstIndex(of: ">") else { return svgContent }
+        // Standalone SVG images cannot inherit currentColor from the SwiftUI view.
+        let root = svgContent[..<end]
+        let fill = root.contains(/\sfill\s*=/) ? "" : #" fill="currentColor""#
+        return svgContent.replacingOccurrences(of: "<svg", with: #"<svg color="\#(color)"\#(fill)"#,
+                                              range: svgContent.startIndex..<end)
+    }
 }
 
 struct IconCatalog: Decodable {

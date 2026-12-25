@@ -142,6 +142,7 @@ struct Account: Identifiable, Codable {
     let currentBalance: Money
     let isEnabled: Bool
     let accountNumberLast4: String?
+    var iconKey: String?
 
     var selectionTitle: String {
         guard let last4 = accountNumberLast4?.trimmingCharacters(in: .whitespacesAndNewlines),

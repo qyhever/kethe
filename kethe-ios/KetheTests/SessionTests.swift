@@ -111,7 +111,7 @@ private actor StubServer: Transport {
             #expect(url.query?.contains("ledgerId=2") == true)
             #expect(url.query?.contains("month=2024-02") == true)
             #expect(url.query?.contains("view=month") == true)
-            return success(#"{"list":[{"accountId":"4","accountName":"现金","totalCount":3}]}"#)
+            return success(#"{"list":[{"accountId":"4","accountName":"现金","iconKey":"cash","totalCount":3}]}"#)
         case "/api/ledgers":
             return success("""
                 [{"id":"2","name":"B","isDefault":false,"isArchived":\(archivedB)},
@@ -235,6 +235,7 @@ struct SessionTests {
         #expect(await server.rotations == 1)
         let activity = try await repo.activity(period, ledger: ledger)
         #expect(activity.list.first?.totalCount == 3)
+        #expect(activity.list.first?.iconKey == "cash")
         let year = ReportPeriod(date, unit: .year)
         let report = try await repo.report(ChartScope(period: year, kind: .expense, accountID: "4"), ledger: ledger)
         let annual = try await repo.annualBill(year, ledger: ledger)

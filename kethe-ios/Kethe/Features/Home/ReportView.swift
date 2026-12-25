@@ -65,6 +65,7 @@ struct AccountActivityView: View {
     let model: AppModel
     let ledger: Ledger
     @Binding var selection: ReportSelection
+    @State private var icons: [String: String] = [:]
 
     var body: some View {
         let period = selection.period
@@ -83,9 +84,7 @@ struct AccountActivityView: View {
                                       caption: period.caption(account: row.accountName))
                         } label: {
                             ReportRow(title: row.accountName, value: "\(row.totalCount) 笔") {
-                                Image(systemName: "wallet.bifold").foregroundStyle(Theme.blue)
-                                    .frame(width: 38, height: 38)
-                                    .background(Theme.blue.opacity(0.11), in: RoundedRectangle(cornerRadius: 13))
+                                ActivityIcon(source: row.iconKey.flatMap { icons[$0] })
                             }
                         }.accessibilityIdentifier("activity." + row.accountId)
                         if row.accountId != activity.list.last?.accountId { Divider() }
@@ -93,8 +92,45 @@ struct AccountActivityView: View {
                 }.reportCard()
             }
         }
+        .task(id: model.changes) {
+            let scene = DirectoryKind.account.scene
+            guard let catalog: IconCatalog = try? await model.repository.authorized(
+                "icons", query: [URLQueryItem(name: "scene", value: scene)]
+            ), !Task.isCancelled else { return }
+            icons = catalog.items.reduce(into: [:]) { result, icon in
+                if icon.scene == scene && !icon.iconKey.isEmpty {
+                    result[icon.iconKey] = icon.coloredSVG
+                }
+            }
+        }
         .navigationTitle("账户交易笔数")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ActivityIcon: View {
+    let source: String?
+    @State private var rendered: (source: String, image: UIImage)?
+
+    var body: some View {
+        Group {
+            if let rendered, rendered.source == source {
+                Image(uiImage: rendered.image).renderingMode(.original).resizable().scaledToFit()
+                    .frame(width: 30, height: 30)
+            } else {
+                Image(systemName: "wallet.bifold").foregroundStyle(Theme.blue)
+                    .frame(width: 38, height: 38)
+                    .background(Theme.blue.opacity(0.11), in: RoundedRectangle(cornerRadius: 13))
+            }
+        }
+        .frame(width: 38, height: 38)
+        .accessibilityHidden(true)
+        .task(id: source) {
+            guard let source, !source.isEmpty,
+                  let image = await EntryIconRenderer.shared.image(for: source),
+                  !Task.isCancelled else { return }
+            rendered = (source, image)
+        }
     }
 }
 
