@@ -10,7 +10,6 @@ struct EntryDetail: View {
     let ledger: Ledger
     let id: String
     var editOnOpen = false
-    var deleteOnOpen = false
     @Environment(\.dismiss) private var dismiss
     @State private var entry: Entry?
     @State private var error: String?
@@ -45,11 +44,7 @@ struct EntryDetail: View {
                 details
             }
         }
-        .task {
-            await load()
-            if deleteOnOpen, !ledger.isArchived, model.selected == ledger,
-               !Task.isCancelled, entry != nil { confirm = true }
-        }
+        .task { await load() }
     }
 
     private var details: some View {

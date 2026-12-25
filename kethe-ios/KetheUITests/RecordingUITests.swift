@@ -76,6 +76,28 @@ final class RecordingUITests: XCTestCase {
     }
 
     @MainActor
+    func testSwipeDeleteEntry() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        XCTAssertTrue(app.buttons["流水"].waitForExistence(timeout: 6))
+        app.buttons["流水"].tap()
+        let entry = app.buttons["entry.9"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 6))
+        for action in ["取消", "确认删除"] {
+            entry.swipeLeft()
+            app.buttons["删除"].firstMatch.tap()
+            let alert = app.alerts["删除流水？"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 3))
+            alert.buttons[action].tap()
+            if action == "取消" { XCTAssertTrue(entry.isHittable) }
+        }
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["entry.8"].exists)
+    }
+
+    @MainActor
     func testFlowDisclosure() {
         continueAfterFailure = false
         let app = XCUIApplication()

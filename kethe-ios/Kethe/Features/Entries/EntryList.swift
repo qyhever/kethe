@@ -34,7 +34,9 @@ struct EntryList: View {
     @State private var options: EntryOptions?
     @State private var detailID: String?
     @State private var editTarget: EntryEditTarget?
+    @State private var deleteTarget: Entry?
     @State private var deleting = false
+    @State private var deleteError: String?
     @State private var recording = false
     @State private var filtering = false
     @State private var csv: SharedCSV?
@@ -78,7 +80,7 @@ struct EntryList: View {
     var body: some View {
         VStack(spacing: 0) {
             types.padding(.horizontal, 16).padding(.vertical, 10)
-            results
+            results.disabled(deleting)
         }
         .background(Theme.canvas)
         .navigationTitle(searching ? "" : ledger.name + " · 流水")
@@ -93,9 +95,17 @@ struct EntryList: View {
             }
         }
         .navigationDestination(item: $detailID) { id in
-            EntryDetail(model: model, ledger: ledger, id: id,
-                        deleteOnOpen: writable && deleting)
+            EntryDetail(model: model, ledger: ledger, id: id)
         }
+        .alert(item: $deleteTarget) { item in
+            Alert(title: Text("删除流水？"),
+                  message: Text("删除后将同步调整账户余额，无法撤销。"),
+                  primaryButton: .destructive(Text("确认删除")) { Task { await remove(item) } },
+                  secondaryButton: .cancel(Text("取消")))
+        }
+        .alert("删除流水", isPresented: Binding(
+            get: { deleteError != nil }, set: { if !$0 { deleteError = nil } }
+        )) { Button("好", role: .cancel) {} } message: { Text(deleteError ?? "") }
         .sheet(isPresented: $recording) {
             NavigationStack { EntryEditor(model: model, ledger: ledger, original: nil) }
         }
@@ -319,13 +329,13 @@ struct EntryList: View {
     private func row(_ item: Entry) -> some View {
         Button {
             if writable { editTarget = EntryEditTarget(id: item.id, ledger: ledger) }
-            else { deleting = false; detailID = item.id }
+            else { detailID = item.id }
         } label: { RecentRow(entry: item) }
             .buttonStyle(.plain).accessibilityIdentifier("entry." + item.id)
             .listRowInsets(EdgeInsets()).listRowSeparatorTint(Theme.line)
             .swipeActions(allowsFullSwipe: false) {
                 if writable {
-                    Button { deleting = true; detailID = item.id } label: {
+                    Button { deleteTarget = item } label: {
                         Label("删除", systemImage: "trash")
                     }.tint(.red)
                     Button { editTarget = EntryEditTarget(id: item.id, ledger: ledger) } label: {
@@ -333,6 +343,36 @@ struct EntryList: View {
                     }.tint(Theme.blue)
                 }
             }
+    }
+
+    private func remove(_ item: Entry) async {
+        guard writable, !deleting else { return }
+        deleting = true
+        defer { deleting = false }
+        do {
+            try await model.requireWritable(ledger)
+        } catch {
+            deleteError = error.localizedDescription
+            return
+        }
+        do {
+            try await model.repository.delete(item, ledger: ledger)
+        } catch {
+            guard EntryError.needsCheck(error) else {
+                deleteError = error.localizedDescription
+                return
+            }
+            do {
+                _ = try await model.repository.entry(item.id, ledger: ledger)
+                deleteError = error.localizedDescription
+                return
+            } catch APIError.server(404, _) {
+                // The entry is already gone. Refresh the list and balances below.
+            } catch {
+                deleteError = "删除结果未知，请先核对流水。\n" + error.localizedDescription
+            }
+        }
+        await model.entriesChanged(in: ledger)
     }
 
     @ViewBuilder private var footer: some View {
