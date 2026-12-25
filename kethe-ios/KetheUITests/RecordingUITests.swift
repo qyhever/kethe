@@ -516,7 +516,7 @@ final class RecordingUITests: XCTestCase {
         continueAfterFailure = false
         for style in ["Light", "Dark"] {
             let app = XCUIApplication()
-            app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AppleLanguages", "(zh-Hans)", "-" + style]
+            app.launchArguments += ["-KetheUITesting", "-FlowSample", "-HomeSample", "-AppleLanguages", "(zh-Hans)", "-" + style]
             app.launch()
             func tap(_ label: String) {
                 let button = app.buttons[label].firstMatch
@@ -531,7 +531,15 @@ final class RecordingUITests: XCTestCase {
             }
             tap("图表")
             XCTAssertTrue(app.buttons["category.2"].waitForExistence(timeout: 6))
+            let ranking = app.buttons["ranking.2"]
+            XCTAssertTrue(ranking.waitForExistence(timeout: 6))
+            XCTAssertTrue(ranking.label.contains("第1名"), ranking.label)
+            XCTAssertTrue(app.buttons["ranking.5"].label.contains("第2名"))
+            XCTAssertTrue(ranking.label.contains("89.4%"), ranking.label)
             capture("Chart")
+            app.scrollViews.firstMatch.swipeUp()
+            capture("Ranking")
+            app.scrollViews.firstMatch.swipeDown()
             tap("收入")
             XCTAssertTrue(app.staticTexts["暂无数据"].waitForExistence(timeout: 6))
             tap("支出")

@@ -26,16 +26,54 @@ struct ReportCharts: View {
             }.padding(19).reportCard()
             heading(title + "排行榜", action: "查看全部")
             VStack(spacing: 0) {
-                ForEach(rows, id: \.categoryId) { row in
+                ForEach(Array(rows.enumerated()), id: \.element.categoryId) { index, row in
                     NavigationLink { details(row) } label: {
-                        ReportRow(title: row.categoryName, value: "¥ " + row.amount.yuan.homeAmount) {
-                            CategoryTile(key: row.iconKey, kind: scope.kind, color: row.iconColor, size: 38)
-                        }
+                        rankingRow(row, rank: index + 1)
                     }.accessibilityIdentifier("ranking." + row.categoryId)
-                    if row.categoryId != report.categories.list.last?.categoryId { Divider() }
+                    if index + 1 < rows.count { Divider() }
                 }
             }.reportCard()
         }
+    }
+
+    private func share(of row: Distribution.Slice) -> Decimal {
+        let total = report.categories.total.yuan
+        guard total > 0 else { return 0 }
+        if let percentage = row.percentage { return percentage / 100 }
+        return row.amount.yuan / total
+    }
+
+    private func rankingRow(_ row: Distribution.Slice, rank: Int) -> some View {
+        let share = share(of: row)
+        let fraction = CGFloat(NSDecimalNumber(decimal: share).doubleValue)
+        let width = min(1, max(0.02, fraction))
+        return HStack(spacing: 8) {
+            Text(String(rank))
+                .fontWeight(rank == 1 ? .bold : .regular)
+                .foregroundStyle(rank == 1 ? Theme.adaptive(0xb48500, 0xffcc49) : Theme.muted)
+                .frame(width: 23)
+                .accessibilityLabel("第\(rank)名")
+            RankingIcon(row: row, kind: scope.kind, tint: tint(row))
+            VStack(spacing: 8) {
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) :
+                    AnyLayout(HStackLayout(spacing: 7))
+                layout {
+                    Text(row.categoryName).bold().frame(maxWidth: .infinity, alignment: .leading)
+                    Text("¥ " + row.amount.yuan.homeAmount).monospacedDigit().privacySensitive()
+                }
+                GeometryReader { proxy in
+                    Capsule().fill(Theme.line)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Theme.blue).frame(width: proxy.size.width * width)
+                        }
+                }.frame(height: 5).accessibilityHidden(true).privacySensitive()
+            }
+            Text(share.formatted(.percent.precision(.fractionLength(1))))
+                .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+                .padding(.bottom, 13).frame(minWidth: 48, alignment: .trailing).privacySensitive()
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.muted).padding(.bottom, 13)
+        }.font(.subheadline).lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.horizontal, 15).padding(.vertical, 14).contentShape(Rectangle())
     }
 
     private func details(_ row: Distribution.Slice? = nil) -> some View {
@@ -86,7 +124,7 @@ struct ReportCharts: View {
     private var legend: some View {
         VStack(spacing: 0) {
             ForEach(rows, id: \.categoryId) { row in
-                let share = row.amount.yuan / report.categories.total.yuan
+                let share = share(of: row)
                 NavigationLink { details(row) } label: {
                     HStack(spacing: 6) {
                         Circle().fill(tint(row)).frame(width: 6, height: 6)
@@ -99,6 +137,35 @@ struct ReportCharts: View {
                 }.accessibilityIdentifier("category." + row.categoryId)
             }
         }.frame(maxWidth: .infinity)
+    }
+}
+
+private struct RankingIcon: View {
+    let row: Distribution.Slice
+    let kind: EntryKind
+    let tint: Color
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).renderingMode(.template).resizable().scaledToFit()
+            } else {
+                Image(systemName: CategoryTile.symbol(row.iconKey, kind: kind).name)
+                    .resizable().scaledToFit()
+            }
+        }
+        .frame(width: 22, height: 22)
+        .foregroundStyle(tint)
+        .frame(width: 38, height: 38)
+        .background(tint.opacity(0.11), in: Circle())
+        .accessibilityHidden(true)
+        .task(id: row.svgContent) {
+            image = nil
+            guard let source = row.svgContent, !source.isEmpty else { return }
+            let rendered = await EntryIconRenderer.shared.image(for: source)
+            if !Task.isCancelled { image = rendered }
+        }
     }
 }
 

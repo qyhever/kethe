@@ -136,9 +136,10 @@ struct Bill: Decodable {
 
 struct Distribution: Decodable {
     struct Slice: Decodable {
+        let percentage: Decimal?
         let categoryId, categoryName: String
         let amount: Money
-        let iconKey, iconColor: String?
+        let iconKey, iconColor, svgContent: String?
     }
     let total: Money
     let list: [Slice]

@@ -131,9 +131,14 @@ actor RecordingFixture: Transport {
                 return ["3": "2", "7": "2", "6": "5"][id] ?? id
             }
             return ["total": String(sum(entries, kind)), "list": groups.map { id, group in
-                ["categoryId": id, "categoryName": categories[id] ?? "其他",
+                var item = ["categoryId": id, "categoryName": categories[id] ?? "其他",
                  "iconKey": ["2": "food", "5": "transport", "4": "salary"][id] ?? "tag",
                  "amount": String(sum(group, kind))]
+                if let entry = group.first(where: { $0.svgContent != nil }) {
+                    item["svgContent"] = entry.svgContent
+                    item["iconColor"] = entry.iconColor
+                }
+                return item
             }]
         default:
             let groups = Dictionary(grouping: entries) { entry in
