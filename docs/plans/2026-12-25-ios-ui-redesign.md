@@ -1,6 +1,6 @@
 # Kethe iOS 页面重构分阶段实施方案
 
-2026-12-25 · 阶段 3 已开始开发，阶段 1–3 待 iOS 验收
+2026-12-25 · 阶段 4 已开始开发，阶段 1–4 待 iOS 验收
 
 [原型与截图](../mvps/ios-2026-12-25/README.md) · [H5 路由](../../kethe-frontend-h5/src/App.tsx) · [iOS 工程说明](../../kethe-ios/README.md) · [既有产品路线](./2026-12-24-ios-app-roadmap.md)
 
@@ -83,6 +83,14 @@ H5 的 48 条路由声明扣除两个重定向、Toast 演示和兜底页后有 
 拆分 `Features/Home/ReportView.swift` 的展示层，复用 `Repositories/Reports.swift`。图表按收支、周月年、账户、趋势、分类占比、排行排列，提供账户笔数入口。账单先显示年度结余和收支，再列月收入、支出、结余。用系统图表及可读数字标签表达趋势，保留无数据和加载失败状态。
 
 **验收**　分类、账户笔数、月份均可带条件进入流水，返回保留统计周期、账户及年份。核对年度结余等于各月结余之和。转账不计收支，转出和转入账户各计一笔。记账成功后刷新受影响的统计数据。
+
+### 阶段 4 开发与验收记录
+
+- [图表和账户笔数](../../kethe-ios/Kethe/Features/Home/ReportView.swift) 默认显示本月支出，两个页面共享周、月、年周期。账户笔数不受图表账户和收支类型限制。[趋势、占比与排行](../../kethe-ios/Kethe/Features/Home/ReportCharts.swift) 按选中账户统计，点选趋势查看金额，分类及排行带周期、类型、账户和分类进入流水。
+- [年度账单](../../kethe-ios/Kethe/Features/Home/AnnualBillView.swift) 按原型提供当年及前两年，校验全年收支和结余后倒序显示 12 个月。全年收支为零时查询流水总数，保留仅有转账年份的月份入口。记账、编辑与删除沿用账本变更通知刷新报表。
+- [接口适配](../../kethe-ios/Kethe/Repositories/Reports.swift) 复用趋势、分类、年账单和月年账户笔数接口。账户笔数接口不支持周，按北京时间周一至下周一查询流水，逐页汇总两端。大账本需验证分页耗时。趋势按完整自然周期显示，保留无流水日期的零值。
+- [单元测试](../../kethe-ios/KetheTests/ReportTests.swift) 增加跨年周、年度核算、仅转账年份及跨页计数用例。[UI 测试](../../kethe-ios/KetheUITests/RecordingUITests.swift) 增加选择账户、分类和笔数下钻、返回、年份及记账刷新断言，运行阶段 6 的共享方案后查看 Chart-Light、Chart-Dark、Bill-Light、Bill-Dark 附件。
+- Windows 已运行后端 report.service.spec.ts 和 ledger.dto.spec.ts，64 个测试通过。Swift 语法树对比未发现新增解析错误，未连接生产服务。待 Xcode 编译和执行测试，核对原型截图、窄屏、大字体、滑动选点及失败重试，并在隔离账本核对收支与流水。
 
 ## 阶段 5　我的、管理与登录
 

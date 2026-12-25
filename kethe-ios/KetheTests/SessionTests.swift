@@ -86,39 +86,32 @@ private actor StubServer: Transport {
             #expect(url.query?.contains("accountIds=4") == true)
             #expect(url.query?.contains("currentPage") == false)
             return (Data("\u{feff}流水ID,类型,金额最小单位,币种,备注\r\n9,支出,3520,CNY,午餐\r\n".utf8), 200)
-        case "/api/bills/yearly":
+        case "/api/bills/yearly", "/api/reports/trend":
             #expect(url.query?.contains("ledgerId=2") == true)
             #expect(url.query?.contains("year=2024") == true)
-            return success("""
-                {"year":"2024","income":"10000","expense":"3520","balance":"6480",
-                 "months":[{"period":"2024-02","income":"10000","expense":"3520"}]}
-                """)
+            let months = (1...12).map { month in
+                let key = String(format: "2024-%02d", month)
+                return #"{"period":"\#(key)","income":"\#(month == 2 ? 10000 : 0)","expense":"\#(month == 2 ? 3520 : 0)"}"#
+            }.joined(separator: ",")
+            if url.path.hasSuffix("trend") {
+                #expect(url.query?.contains("view=year") == true)
+                #expect(url.query?.contains("accountId=4") == true)
+                return success(#"{"view":"year","points":[\#(months)]}"#)
+            }
+            return success(#"{"year":"2024","income":"10000","expense":"3520","balance":"6480","months":[\#(months)]}"#)
         case "/api/reports/categories":
             let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             #expect(items.contains(URLQueryItem(name: "ledgerId", value: "2")))
             #expect(items.contains(URLQueryItem(name: "startTime", value: "2023-12-31T16:00:00Z")))
             #expect(items.contains(URLQueryItem(name: "endTime", value: "2024-12-31T16:00:00Z")))
-            if items.contains(URLQueryItem(name: "transactionType", value: "1")) {
-                return success(#"{"list":[{"categoryId":"8","categoryName":"餐饮","amount":"3520","percentage":100}]}"#)
-            }
-            #expect(items.contains(URLQueryItem(name: "transactionType", value: "2")))
-            return success(#"{"list":[]}"#)
-        case "/api/bills/monthly", "/api/reports/account-transactions":
+            #expect(items.contains(URLQueryItem(name: "accountId", value: "4")))
+            #expect(items.contains(URLQueryItem(name: "transactionType", value: "1")))
+            return success(#"{"total":"3520","list":[{"categoryId":"8","categoryName":"餐饮","amount":"3520"}]}"#)
+        case "/api/reports/account-transactions":
             #expect(url.query?.contains("ledgerId=2") == true)
-            if url.query?.contains("view=year") == true {
-                #expect(url.query?.contains("year=2024") == true)
-                return success(#"{"list":[]}"#)
-            }
             #expect(url.query?.contains("month=2024-02") == true)
-            if url.path.hasSuffix("account-transactions") {
-                #expect(url.query?.contains("view=month") == true)
-                return success(#"{"list":[]}"#)
-            }
-            return success("""
-                {"month":"2024-02","income":"10000","expense":"3520","balance":"6480",
-                 "dailyTrend":[{"period":"2024-02-29","income":"10000","expense":"3520"}],
-                 "categories":{"income":{"list":[]},"expense":{"list":[]}}}
-                """)
+            #expect(url.query?.contains("view=month") == true)
+            return success(#"{"list":[{"accountId":"4","accountName":"现金","totalCount":3}]}"#)
         case "/api/ledgers":
             return success("""
                 [{"id":"2","name":"B","isDefault":false,"isArchived":\(archivedB)},
@@ -235,18 +228,19 @@ struct SessionTests {
         _ = try repo.restore()
         let ledger = Ledger(id: "2", name: "B", isDefault: false, isArchived: false)
         let date = try #require(LedgerTime.parse("2024-02-28T16:00:00Z"))
-        let period = ReportPeriod(date, yearly: false)
+        let period = ReportPeriod(date, unit: .month)
         let query = EntryFilter(range: period.range, keyword: "A+B", accounts: ["4"]).query(page: 2)
         let csv = try await repo.exportEntries(query, ledger: ledger)
         #expect(String(decoding: csv.bytes, as: UTF8.self).contains("支出,3520,CNY,午餐"))
         #expect(await server.rotations == 1)
-        let report = try await repo.report(period, ledger: ledger)
-        #expect(report.bill.balance.input == "64.80")
-        #expect(report.points.first?.period == "2024-02-29")
-        let annual = try await repo.report(ReportPeriod(date, yearly: true), ledger: ledger)
-        #expect(annual.points.first?.expense == report.bill.expense)
-        #expect(annual.categories.expense.list.first?.amount.input == "35.20")
-        #expect(annual.categories.income.list.isEmpty)
+        let activity = try await repo.activity(period, ledger: ledger)
+        #expect(activity.list.first?.totalCount == 3)
+        let year = ReportPeriod(date, unit: .year)
+        let report = try await repo.report(ChartScope(period: year, kind: .expense, accountID: "4"), ledger: ledger)
+        let annual = try await repo.annualBill(year, ledger: ledger)
+        #expect(annual?.balance.input == "64.80")
+        #expect(annual?.months[1].expense == report.points[1].expense)
+        #expect(report.categories.list.first?.amount.input == "35.20")
     }
 
     @Test func cancelledLoginKeepsPasswordFallback() async {

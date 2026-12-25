@@ -89,6 +89,61 @@ actor RecordingFixture: Transport {
                 "total": matches.count, "currentPage": page, "pageSize": size, "summaries": [["months": summaries]]]
     }
 
+    private func report(_ url: URL, rows: [[String: Any]]) throws -> [String: Any] {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func parameter(_ key: String) -> String? { items.first { $0.name == key }?.value }
+        let unit = ReportUnit(rawValue: parameter("view") ?? "year") ?? .year
+        let year = Int(parameter("year") ?? "")
+        let date = year.flatMap { LedgerTime.calendar.date(from: DateComponents(year: $0, month: 1, day: 1)) }
+        let period = ReportPeriod(date ?? Date(), unit: unit)
+        let start = parameter("startTime").flatMap(LedgerTime.parse) ?? period.range.start
+        let end = parameter("endTime").flatMap(LedgerTime.parse) ?? period.range.end
+        let account = parameter("accountId")
+        let entries = try JSONDecoder().decode([Entry].self, from: JSONSerialization.data(withJSONObject: rows))
+            .filter { entry in
+                guard let time = LedgerTime.parse(entry.transactionTime) else { return false }
+                return time >= start && time < end && (account == nil || entry.accountId == account)
+            }
+        func sum(_ group: [Entry], _ kind: EntryKind) -> Int {
+            group.filter { $0.transactionType == kind }.reduce(0) {
+                $0 + NSDecimalNumber(decimal: $1.amount.yuan * 100).intValue
+            }
+        }
+        switch url.path {
+        case "/reports/account-transactions":
+            var counts: [String: Int] = [:]
+            for entry in entries { AccountActivity.count(entry, into: &counts) }
+            return ["list": names.keys.sorted().map { id -> [String: Any] in
+                ["accountId": id, "accountName": names[id]!, "totalCount": counts[id, default: 0]]
+            }]
+        case "/reports/categories":
+            guard let kind = EntryKind(rawValue: Int(parameter("transactionType") ?? "") ?? 0) else {
+                throw APIError.invalidResponse
+            }
+            let groups = Dictionary(grouping: entries.filter { $0.transactionType == kind }) { entry in
+                let id = entry.categoryId ?? ""
+                return ["3": "2", "7": "2", "6": "5"][id] ?? id
+            }
+            return ["total": String(sum(entries, kind)), "list": groups.map { id, group in
+                ["categoryId": id, "categoryName": categories[id] ?? "其他",
+                 "iconKey": ["2": "food", "5": "transport", "4": "salary"][id] ?? "tag",
+                 "amount": String(sum(group, kind))]
+            }]
+        default:
+            let groups = Dictionary(grouping: entries) { entry in
+                LedgerTime.label(LedgerTime.parse(entry.transactionTime)!, format: unit == .year ? "yyyy-MM" : "yyyy-MM-dd")
+            }
+            let points = period.buckets.map { key in
+                ["period": key, "income": String(sum(groups[key] ?? [], .income)),
+                 "expense": String(sum(groups[key] ?? [], .expense))]
+            }
+            if url.path == "/reports/trend" { return ["view": unit.rawValue, "points": points] }
+            let income = sum(entries, .income), expense = sum(entries, .expense)
+            return ["year": period.label, "income": String(income), "expense": String(expense),
+                    "balance": String(income - expense), "months": points]
+        }
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, Int) {
         let archived = request.url?.query?.contains("ledgerId=2") == true
         if flowSample && nextID == 9 {
@@ -150,20 +205,8 @@ actor RecordingFixture: Transport {
                       "recent": ["list": visible]] as [String: Any]
         case "/transactions/query":
             result = try queryPage(request, rows: visible)
-        case "/reports/account-transactions", "/reports/categories":
-            result = ["list": [String]()]
-        case "/bills/monthly", "/bills/yearly":
-            let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems
-            var bill: [String: Any] = summary
-            for item in query ?? [] where item.name == "month" || item.name == "year" {
-                bill[item.name] = item.value
-            }
-            bill["categories"] = ["income": ["list": [String]()], "expense": ["list": [String]()]]
-            bill["dailyTrend"] = [String]()
-            let month = LedgerTime.label(Date(), format: "yyyy-MM")
-            bill["months"] = bill["year"] as? String == String(month.prefix(4))
-                ? [["period": month, "income": String(income), "expense": String(expense)]] : []
-            result = bill
+        case "/reports/account-transactions", "/reports/categories", "/reports/trend", "/bills/yearly":
+            result = try report(request.url!, rows: visible)
         case let path? where path == "/transactions" || path.hasPrefix("/transactions/"):
             let id = path == "/transactions" ? String(nextID) : request.url!.lastPathComponent
             let index = entries.firstIndex { $0["id"] as? String == id }

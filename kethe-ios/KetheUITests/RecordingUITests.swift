@@ -113,14 +113,16 @@ final class RecordingUITests: XCTestCase {
         }
 
         tap("查看图表")
-        XCTAssertTrue(app.navigationBars["测试账本 · 图表"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["测试账本 · 图表"].waitForExistence(timeout: 6))
         tap("账单")
-        XCTAssertTrue(app.navigationBars["测试账本 · 账单"].waitForExistence(timeout: 6))
-        tap("上一期")
+        XCTAssertTrue(app.staticTexts["测试账本 · 账单"].waitForExistence(timeout: 6))
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
         let year = calendar.component(.year, from: Date()) - 1
-        let previous = app.staticTexts[String(year)]
+        tap(String(year + 1) + " 年")
+        tap(String(year))
+        let previous = app.buttons[String(year) + " 年"]
+        XCTAssertTrue(app.staticTexts["这一年暂无账单"].waitForExistence(timeout: 6))
         XCTAssertTrue(previous.waitForExistence(timeout: 6))
         tap("记一笔")
         tap("取消")
@@ -135,7 +137,7 @@ final class RecordingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["历史账本"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.buttons["记一笔"].isEnabled)
         tap("账单")
-        XCTAssertTrue(app.navigationBars["历史账本 · 账单"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["历史账本 · 账单"].waitForExistence(timeout: 6))
         XCTAssertFalse(previous.exists)
         XCTAssertFalse(app.buttons["记一笔"].isEnabled)
     }
@@ -281,6 +283,54 @@ final class RecordingUITests: XCTestCase {
     }
 
     @MainActor
+    func testReportDrillDownAndAppearance() {
+        continueAfterFailure = false
+        for style in ["Light", "Dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AppleLanguages", "(zh-Hans)", "-" + style]
+            app.launch()
+            func tap(_ label: String) {
+                let button = app.buttons[label].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+                button.tap()
+            }
+            func capture(_ name: String) {
+                let image = XCTAttachment(screenshot: app.screenshot())
+                image.name = name + "-" + style
+                image.lifetime = .keepAlways
+                add(image)
+            }
+            tap("图表")
+            XCTAssertTrue(app.buttons["category.2"].waitForExistence(timeout: 6))
+            capture("Chart")
+            tap("收入")
+            XCTAssertTrue(app.staticTexts["暂无数据"].waitForExistence(timeout: 6))
+            tap("支出")
+            tap("chart.account")
+            tap("现金")
+            tap("周")
+            tap("category.2")
+            XCTAssertTrue(app.staticTexts["共 2 笔"].waitForExistence(timeout: 6))
+            app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.buttons["周"].isSelected)
+            XCTAssertTrue(app.buttons["chart.account"].label.contains("现金"))
+            tap("账户笔数")
+            tap("activity.2")
+            XCTAssertTrue(app.staticTexts["共 1 笔"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.buttons["entry.8"].exists)
+            app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
+            tap("年")
+            XCTAssertTrue(app.buttons["activity.1"].waitForExistence(timeout: 6))
+            app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.buttons["年"].isSelected)
+            tap("账单")
+            XCTAssertTrue(app.staticTexts["本年结余"].waitForExistence(timeout: 6))
+            capture("Bill")
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testBillMonthAndContinuousEntry() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -304,7 +354,12 @@ final class RecordingUITests: XCTestCase {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
         formatter.dateFormat = "yyyy-MM"
-        tap("bill." + formatter.string(from: Date()))
+        let month = "bill." + formatter.string(from: Date())
+        let row = app.buttons[month]
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        if !row.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(row.label.contains("-10.00"))
+        tap(month)
         tap("entry.9")
         tap("删除流水")
         tap("确认删除")

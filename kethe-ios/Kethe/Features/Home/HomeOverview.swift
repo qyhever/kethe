@@ -48,7 +48,6 @@ struct MonthCard: View {
     let compact: Bool
     let openChart: () -> Void
     @ScaledMetric private var amountSize: CGFloat = 37
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -77,27 +76,46 @@ struct MonthCard: View {
             .font(.footnote)
             Rectangle().fill(Theme.muted.opacity(0.16)).frame(height: 1)
                 .padding(.top, 15).padding(.bottom, 13)
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) :
-                AnyLayout(HStackLayout(spacing: 11))
-            layout {
-                metric("本月收入", month.income).foregroundStyle(Theme.blue)
-                metric("本月结余", month.balance)
-                    .padding(.leading, typeSize.isAccessibilitySize ? 0 : 18)
-                    .overlay(alignment: .leading) {
-                        if !typeSize.isAccessibilitySize {
-                            Rectangle().fill(Theme.muted.opacity(0.2)).frame(width: 1)
-                        }
-                    }
-            }
+            OverviewMetrics(incomeTitle: "本月收入", income: month.income,
+                            secondTitle: "本月结余", second: month.balance)
         }
         .monospacedDigit().privacySensitive()
         .padding(19)
-        .background {
+        .overviewBackground()
+    }
+}
+
+extension View {
+    func overviewBackground() -> some View {
+        self.background {
             LinearGradient(colors: [Theme.adaptive(0xffffff, 0x202939), Theme.adaptive(0xdfedff, 0x112950)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
                 .overlay { Waves() }
         }
         .clipShape(RoundedRectangle(cornerRadius: 23))
+    }
+}
+
+struct OverviewMetrics: View {
+    let incomeTitle: String
+    let income: Money
+    let secondTitle: String
+    let second: Money
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) :
+            AnyLayout(HStackLayout(spacing: 11))
+        layout {
+            metric(incomeTitle, income).foregroundStyle(Theme.blue)
+            metric(secondTitle, second)
+                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 18)
+                .overlay(alignment: .leading) {
+                    if !typeSize.isAccessibilitySize {
+                        Rectangle().fill(Theme.muted.opacity(0.2)).frame(width: 1)
+                    }
+                }
+        }
     }
 
     private func metric(_ name: String, _ amount: Money) -> some View {
