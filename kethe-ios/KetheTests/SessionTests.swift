@@ -236,9 +236,8 @@ struct SessionTests {
         let ledger = Ledger(id: "2", name: "B", isDefault: false, isArchived: false)
         let date = try #require(LedgerTime.parse("2024-02-28T16:00:00Z"))
         let period = ReportPeriod(date, yearly: false)
-        let query = EntryFilter(range: period.range, keyword: "A+B", account: "4").query(page: 2)
-        let csv: CSVDownload = try await repo.authorized("exports/transactions.csv", ledgerID: ledger.id,
-                                                          query: query.exportParameters)
+        let query = EntryFilter(range: period.range, keyword: "A+B", accounts: ["4"]).query(page: 2)
+        let csv = try await repo.exportEntries(query, ledger: ledger)
         #expect(String(decoding: csv.bytes, as: UTF8.self).contains("支出,3520,CNY,午餐"))
         #expect(await server.rotations == 1)
         let report = try await repo.report(period, ledger: ledger)

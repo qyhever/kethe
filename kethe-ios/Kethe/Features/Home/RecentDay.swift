@@ -4,12 +4,12 @@ struct RecentDay: Identifiable {
     let id: Date?
     let items: [Entry]
 
-    static func groups(_ entries: [Entry]) -> [RecentDay] {
+    static func groups(_ entries: [Entry], limit: Int = 3) -> [RecentDay] {
         let byDay = Dictionary(grouping: entries) { entry in
             LedgerTime.parse(entry.transactionTime).map { LedgerTime.calendar.startOfDay(for: $0) }
         }
         return byDay.keys.sorted { ($0 ?? .distantPast) > ($1 ?? .distantPast) }
-            .prefix(3).map { RecentDay(id: $0, items: byDay[$0] ?? []) }
+            .prefix(limit).map { RecentDay(id: $0, items: byDay[$0] ?? []) }
     }
 
     func total(_ kind: EntryKind) -> Decimal {
@@ -31,12 +31,7 @@ struct RecentDayCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                HStack { date; Spacer(); totals }
-                VStack(alignment: .leading) { date; totals }.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 15).padding(.vertical, 13)
-            .background(Theme.canvas.opacity(0.36))
+            RecentDayHeader(day: day)
             ForEach(day.items) { entry in
                 if entry.id != day.items.first?.id {
                     Rectangle().fill(Theme.line).frame(height: 1)
@@ -50,6 +45,20 @@ struct RecentDayCard: View {
         .background(Theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 23))
     }
+}
+
+struct RecentDayHeader: View {
+    let day: RecentDay
+    var partial = false
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { date; Spacer(); totals }
+            VStack(alignment: .leading) { date; totals }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 15).padding(.vertical, 13)
+        .background(Theme.canvas.opacity(0.36))
+    }
 
     private var date: some View {
         HStack(spacing: 13) {
@@ -61,13 +70,14 @@ struct RecentDayCard: View {
 
     private var totals: some View {
         HStack(spacing: 11) {
+            if partial { Text("已加载").foregroundStyle(Theme.muted) }
             Text("支出 " + day.total(.expense).homeAmount).foregroundStyle(Theme.muted)
             Text("收入 " + day.total(.income).homeAmount).foregroundStyle(Theme.blue)
         }.font(.caption2).monospacedDigit().privacySensitive()
     }
 }
 
-private struct RecentRow: View {
+struct RecentRow: View {
     let entry: Entry
     @Environment(\.dynamicTypeSize) private var typeSize
 

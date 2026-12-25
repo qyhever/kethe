@@ -140,7 +140,7 @@ struct ReportView: View {
                 }.frame(minHeight: 200)
                 ForEach(rows, id: \.categoryId) { row in
                     NavigationLink {
-                        details(row.categoryName, EntryFilter(range: period.range, kind: kind, category: row.categoryId))
+                        details(row.categoryName, EntryFilter(range: period.range, kind: kind, categories: [row.categoryId]))
                     } label: {
                         LabeledContent(row.categoryName + " · \(row.percentage)%") { AmountText(value: row.amount) }
                     }
@@ -160,7 +160,7 @@ struct ReportView: View {
                 }.frame(height: CGFloat(min(8, rows.count)) * 34 + 32)
                 ForEach(rows, id: \.accountId) { row in
                     NavigationLink {
-                        details(row.accountName, EntryFilter(range: period.range, account: row.accountId))
+                        details(row.accountName, EntryFilter(range: period.range, accounts: [row.accountId]))
                     } label: {
                         VStack(alignment: .leading) {
                             LabeledContent(row.accountName, value: "\(row.totalCount) 笔")

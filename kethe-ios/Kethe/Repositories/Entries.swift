@@ -9,6 +9,11 @@ extension Repository {
         return page
     }
 
+    func exportEntries(_ query: EntryQuery, ledger: Ledger) async throws -> CSVDownload {
+        guard query.canExport else { throw EntryError.exportRange }
+        return try await authorized("exports/transactions.csv", ledgerID: ledger.id, query: query.exportParameters)
+    }
+
     func entry(_ id: String, ledger: Ledger) async throws -> Entry {
         let item: Entry = try await authorized("transactions/\(id)", ledgerID: ledger.id)
         guard item.id == id, item.ledgerId == ledger.id else { throw APIError.invalidResponse }
@@ -79,9 +84,10 @@ extension Repository {
 }
 
 enum EntryError: LocalizedError {
-    case readOnly, ledgerChanged
+    case readOnly, ledgerChanged, exportRange
     var errorDescription: String? {
         switch self {
+        case .exportRange: "请选择不超过 366 天的完整日期范围。"
         case .readOnly: "该流水或账本只允许查看。"
         case .ledgerChanged: "账本名称已更改，请刷新后重新选择账本。"
         }

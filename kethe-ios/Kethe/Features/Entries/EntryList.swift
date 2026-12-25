@@ -29,9 +29,11 @@ struct EntryList: View {
     var caption: String? = nil
     var searching = false
     @FocusState private var focused: Bool
-    @State private var keyword = ""
-    @State private var filter: EntryFilter?
+    @State private var applied: EntryFilter?
+    @State private var initialMonth = EntryPeriod.month.interval(at: Date())!
+    @State private var options: EntryOptions?
     @State private var detailID: String?
+    @State private var deleting = false
     @State private var recording = false
     @State private var filtering = false
     @State private var csv: SharedCSV?
@@ -39,157 +41,287 @@ struct EntryList: View {
     @State private var exporting = false
     @State private var exportError: String?
     @State private var total = 0
-    @Environment(\.dismiss) private var dismiss
-    @State private var month = LedgerTime.calendar.dateInterval(of: .month, for: Date())!.start
     @State private var items: [Entry] = []
+    @State private var months: [EntryMonth] = []
     @State private var next = 1
     @State private var hasMore = false
     @State private var loading = false
     @State private var error: String?
     @State private var request = UUID()
+    @State private var revision = UUID()
+    @State private var loaded: Request?
+    @State private var didFocus = false
+
+    private struct Request: Equatable {
+        let query: EntryQuery
+        let changes, revision: UUID
+    }
 
     private var scope: EntryFilter {
-        var value = report ?? filter ?? EntryFilter(range: LedgerTime.calendar.dateInterval(of: .month, for: month)!)
-        if searching { value.keyword = keyword }
+        if let applied { return applied }
+        if let report { return report }
+        if let link { return EntryFilter(link: link) }
+        var value = EntryFilter(range: initialMonth)
+        value.period = .month
         return value
     }
 
-    private func query(_ page: Int) -> EntryQuery {
-        link.map { EntryQuery(link: $0, page: page) } ?? scope.query(page: page)
+    private var current: Request {
+        Request(query: scope.query(page: 1), changes: model.changes, revision: revision)
     }
 
-    var body: some View {
-        List {
-            if let link {
-                Text(link.name + " · 全部日期").font(.headline)
-            } else if report != nil || filter != nil {
-                VStack(alignment: .leading) {
-                    Text(caption ?? "已筛选").font(.headline)
-                    Text(scope.dates).font(.subheadline)
-                    if !searching && !scope.keyword.isEmpty { Text(scope.keyword) }
-                    if report == nil { Button("返回按月查看") { filter = nil } }
-                }
-            } else {
-                HStack {
-                    monthButton(-1)
-                    Spacer()
-                    Text(LedgerTime.label(month, format: "yyyy 年 M 月")).font(.headline)
-                    Spacer()
-                    monthButton(1)
-                }
-                .buttonStyle(.borderless)
-            }
+    private var writable: Bool { !ledger.isArchived && model.selected == ledger }
 
-            if link == nil {
-                if report == nil && !searching {
-                    Button { filtering = true } label: {
-                        Label("搜索与筛选", systemImage: "line.3.horizontal.decrease.circle")
-                    }
-                }
-                if !loading && error == nil {
-                    HStack {
-                        Text("共 \(total) 笔")
-                        Spacer()
-                        if let csv, downloadedQuery == query(1) {
-                            ShareLink(item: csv, preview: SharePreview(csv.name)) {
-                                Label("分享 CSV", systemImage: "square.and.arrow.up")
-                            }
-                        } else if exporting { ProgressView() }
-                        else if query(1).canExport {
-                            Button("导出 CSV") { Task { await export() } }
-                        } else { Text("导出限 366 天内").font(.caption) }
-                    }
-                    if let exportError { Text(exportError).foregroundStyle(.red) }
-                }
-            }
-            ForEach(items) { item in
-                Button { detailID = item.id } label: { EntryRow(item: item) }
-                    .buttonStyle(.plain).accessibilityIdentifier("entry." + item.id)
-            }
-            if loading {
-                LoadingView()
-            } else if let error {
-                RetryView(message: error) { Task { await load(page: next) } }
-            } else if items.isEmpty {
-                ContentUnavailableView("没有符合条件的流水", systemImage: "calendar")
-            } else if hasMore {
-                Button("加载更多") { Task { await load(page: next) } }
-            }
+    var body: some View {
+        VStack(spacing: 0) {
+            types.padding(.horizontal, 16).padding(.vertical, 10)
+            results
         }
-        .navigationTitle(ledger.name + " · 流水")
+        .background(Theme.canvas)
+        .navigationTitle(searching ? "" : ledger.name + " · 流水")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if !ledger.isArchived && model.selected == ledger {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("新增流水", systemImage: "plus") { focused = false; recording = true }
-                }
-            }
-            if searching {
-                ToolbarItem(placement: .principal) {
-                    HStack {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
-                        TextField("搜索备注、分类、账户", text: Binding(get: { keyword }, set: {
-                            if $0.utf16.count <= 100 { keyword = $0 }
-                        }))
-                        .focused($focused).submitLabel(.search)
-                    }
-                    .font(.subheadline).padding(.horizontal, 12).frame(height: 44)
-                    .modifier(GlassCapsule())
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { filtering = true } label: { Label("筛选", systemImage: "slider.horizontal.3") }
-                }
-            } else {
-                ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } }
-            }
+        .toolbar { controls }
+        .onAppear {
+            if searching && !didFocus { didFocus = true; focused = true }
         }
-        .onAppear { if searching { focused = true } }
         .navigationDestination(item: $detailID) { id in
-            EntryDetail(model: model, ledger: ledger, id: id, editOnOpen: !ledger.isArchived)
+            EntryDetail(model: model, ledger: ledger, id: id, editOnOpen: writable && !deleting,
+                        deleteOnOpen: writable && deleting)
         }
         .sheet(isPresented: $recording) {
             NavigationStack { EntryEditor(model: model, ledger: ledger, original: nil) }
         }
-        .sheet(isPresented: $filtering) {
-            EntryFilters(repository: model.repository, ledger: ledger, draft: scope) {
-                if searching { keyword = $0.keyword }
-                filter = $0
-            }
+        .fullScreenCover(isPresented: $filtering) {
+            EntryFilters(repository: model.repository, ledger: ledger, draft: scope) { value, choices in
+                applied = value
+                options = choices ?? options
+                revision = UUID()
+            } cancel: { showFilters(false) }
         }
-        .task(id: query(1)) {
-            if searching {
+        .task(id: current) {
+            guard loaded != current else { return }
+            if searching && loaded?.query != current.query {
                 request = UUID()
                 loading = true
                 items = []
+                loaded = nil
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             }
             await load(page: 1)
         }
-        .onChange(of: model.changes) { Task { await load(page: 1) } }
-        .refreshable { await load(page: 1) }
+        .task {
+            if !scope.categories.isEmpty && options == nil {
+                options = try? await model.repository.options(ledger, includeDisabled: true)
+            }
+        }
     }
 
-    private func monthButton(_ offset: Int) -> some View {
-        Button {
-            month = LedgerTime.calendar.date(byAdding: .month, value: offset, to: month)!
-        } label: {
-            Image(systemName: offset < 0 ? "chevron.left" : "chevron.right")
-                .frame(width: 44, height: 44)
+    private func showFilters(_ show: Bool) {
+        focused = false
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { filtering = show }
+    }
+
+    @ToolbarContentBuilder private var controls: some ToolbarContent {
+        if searching {
+            ToolbarItem(placement: .principal) {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                    TextField("搜索备注、分类、账户", text: Binding(get: { scope.keyword }, set: { text in
+                        guard text.utf16.count <= 100 else { return }
+                        var value = scope
+                        value.keyword = text
+                        applied = value
+                    }))
+                    .focused($focused).submitLabel(.search)
+                }
+                .font(.subheadline).padding(.horizontal, 12).frame(height: 44)
+                .modifier(GlassCapsule())
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    EntryList(model: model, ledger: ledger, report: scope, caption: caption, searching: true)
+                } label: { Label("搜索", systemImage: "magnifyingglass") }
+            }
         }
-        .accessibilityLabel(offset < 0 ? "上个月" : "下个月")
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { showFilters(true) } label: { Label("筛选", systemImage: "slider.horizontal.3") }
+        }
+        if !searching && writable {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("新增流水", systemImage: "plus") { recording = true }
+            }
+        }
+    }
+
+    private var types: some View {
+        HStack(spacing: 0) {
+            ForEach(EntryFilter.kinds, id: \.self) { kind in
+                let active = kind == scope.kind
+                Button {
+                    var value = scope
+                    value.changeKind(kind, using: options?.categories)
+                    applied = value
+                } label: {
+                    Text(kind?.title ?? "全部").font(.subheadline.weight(active ? .semibold : .regular))
+                        .foregroundStyle(active ? Theme.ink : Theme.muted)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .background {
+                            if active { Capsule().fill(Theme.surface).shadow(color: .black.opacity(0.08), radius: 3) }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .disabled(options == nil && !scope.categories.isEmpty && kind != nil && kind != .transfer)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }.padding(3).background(Theme.muted.opacity(0.12), in: Capsule())
+    }
+
+    private var summary: String {
+        var labels = FilterField.allCases.compactMap { $0.summary(scope, options: options) }
+        if applied == nil, let name = link?.name ?? caption, !labels.isEmpty { labels = [name] }
+        if !scope.minimum.isEmpty || !scope.maximum.isEmpty {
+            labels.append("¥ " + (scope.minimum.isEmpty ? "0" : scope.minimum) + " – " +
+                          (scope.maximum.isEmpty ? "不限" : scope.maximum))
+        }
+        return labels.joined(separator: " · ")
+    }
+
+    private var results: some View {
+        List {
+            if applied == nil, let caption, summary.isEmpty, caption != months.first?.month {
+                Text(caption).font(.headline).listRowBackground(Color.clear)
+            }
+            if !summary.isEmpty {
+                Button {
+                    var value = scope
+                    value.categories = []
+                    value.members = []
+                    value.accounts = []
+                    value.projects = []
+                    value.merchants = []
+                    value.minimum = ""
+                    value.maximum = ""
+                    applied = value
+                } label: {
+                    Text(summary + "  ×").font(.footnote).foregroundStyle(Theme.blue)
+                        .padding(.horizontal, 13).padding(.vertical, 9).modifier(GlassCapsule())
+                }
+                .buttonStyle(.plain).accessibilityHint("清除关联资料和金额条件")
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            }
+            ForEach(days) { group in
+                Section {
+                    RecentDayHeader(day: group.day, partial: hasMore && group.day.items.last?.id == items.last?.id)
+                        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                    ForEach(group.day.items) { item in row(item) }
+                } header: {
+                    if let month = group.month { monthHeader(month) }
+                }.listRowBackground(Theme.surface)
+            }
+            if loading { LoadingView() }
+            else if let error { RetryView(message: error) { Task { await load(page: next) } } }
+            else {
+                if items.isEmpty {
+                    ContentUnavailableView("没有符合条件的流水", systemImage: "calendar")
+                } else if hasMore {
+                    Button("加载更多") { Task { await load(page: next) } }
+                }
+                footer
+            }
+        }
+        .listStyle(.insetGrouped).listSectionSpacing(12).scrollContentBackground(.hidden)
+        .contentMargins(.top, 8, for: .scrollContent)
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await load(page: 1) }
+        .id(revision)
+    }
+
+    private struct Group: Identifiable {
+        let day: RecentDay
+        let month: String?
+        var id: Date? { day.id }
+    }
+
+    private var days: [Group] {
+        var previous = ""
+        return RecentDay.groups(items, limit: .max).map { day in
+            let key = day.id.map { LedgerTime.label($0, format: "yyyy-MM") } ?? "未知月份"
+            defer { previous = key }
+            return Group(day: day, month: previous == key ? nil : key)
+        }
+    }
+
+    private func monthTitle(_ key: String) -> String {
+        let parts = key.split(separator: "-")
+        guard parts.count == 2, let number = Int(parts[1]) else { return key }
+        let currentYear = LedgerTime.label(Date(), format: "yyyy")
+        let prefix = parts[0] == currentYear ? "" : String(parts[0]) + " 年 "
+        return prefix + String(number) + " 月"
+    }
+
+    private func monthHeader(_ key: String) -> some View {
+        let month = months.first { $0.month == key }
+        return VStack(spacing: 10) {
+            HStack {
+                Text(monthTitle(key)).font(.title3.bold())
+                Spacer()
+                Text("结余 " + (month.map { "¥ " + $0.balance.yuan.homeAmount } ?? "—")).bold()
+            }.foregroundStyle(Theme.ink)
+            HStack {
+                Text("支出 " + (month.map { "¥ " + $0.expense.yuan.homeAmount } ?? "—"))
+                Spacer()
+                Text("收入 " + (month.map { "¥ " + $0.income.yuan.homeAmount } ?? "—")).foregroundStyle(Theme.blue)
+            }.foregroundStyle(Theme.muted)
+        }
+        .font(.subheadline).monospacedDigit().privacySensitive().textCase(nil)
+        .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 6, trailing: 0))
+    }
+
+    private func row(_ item: Entry) -> some View {
+        Button { deleting = false; detailID = item.id } label: { RecentRow(entry: item) }
+            .buttonStyle(.plain).accessibilityIdentifier("entry." + item.id)
+            .listRowInsets(EdgeInsets()).listRowSeparatorTint(Theme.line)
+            .swipeActions(allowsFullSwipe: false) {
+                if writable {
+                    Button { deleting = true; detailID = item.id } label: {
+                        Label("删除", systemImage: "trash")
+                    }.tint(.red)
+                    Button { deleting = false; detailID = item.id } label: {
+                        Label("编辑", systemImage: "pencil")
+                    }.tint(Theme.blue)
+                }
+            }
+    }
+
+    @ViewBuilder private var footer: some View {
+        HStack {
+            Text("共 \(total) 笔")
+            Spacer()
+            if let csv, downloadedQuery == current.query {
+                ShareLink(item: csv, preview: SharePreview(csv.name)) {
+                    Label("分享 CSV", systemImage: "square.and.arrow.up")
+                }
+            } else if exporting { ProgressView() }
+            else if current.query.canExport {
+                Button("导出 CSV") { Task { await export() } }
+            } else { Text("导出限 366 天内").font(.caption) }
+        }.font(.footnote).listRowBackground(Color.clear)
+        if let exportError { Text(exportError).foregroundStyle(.red) }
     }
 
     private func export() async {
-        let target = query(1)
+        let target = current.query
         guard target.canExport, !exporting else { return }
         let token = request
         exporting = true
         exportError = nil
         defer { exporting = false }
         do {
-            let result: CSVDownload = try await model.repository.authorized(
-                "exports/transactions.csv", ledgerID: ledger.id, query: target.exportParameters)
-            guard request == token, query(1) == target else { return }
+            let result = try await model.repository.exportEntries(target, ledger: ledger)
+            guard request == token, current.query == target else { return }
             downloadedQuery = target
             csv = SharedCSV(data: result.bytes, name: "Kethe-\(ledger.id)-\(scope.dates).csv")
         } catch {
@@ -198,31 +330,50 @@ struct EntryList: View {
     }
 
     private func load(page: Int) async {
-        if page > 1 && loading { return }
+        if page > 1 && (loading || loaded != current) { return }
         let token = UUID()
         request = token
-        let target = query(page)
+        let target = current
+        let filter = scope
+        // Keep stable row identities while refreshing an edited, paginated list.
+        let restoring = page == 1 && loaded?.query == target.query && loaded?.revision == target.revision
+        let lastPage = restoring ? max(1, next - 1) : page
         loading = true
         error = nil
         if page == 1 {
-            items = []
-            next = 1
-            hasMore = false
+            if !restoring {
+                loaded = nil
+                items = []
+                months = []
+                next = 1
+                hasMore = false
+            }
             csv = nil
             downloadedQuery = nil
             exportError = nil
         }
         defer { if request == token { loading = false } }
         do {
-            let result = try await model.repository.entries(target, ledger: ledger)
-            guard request == token, query(page) == target else { return }
-            total = result.total
-            let existing = Set(items.map(\.id))
-            items += result.list.filter { !existing.contains($0.id) }
-            next = page + 1
-            hasMore = page * result.pageSize < result.total
+            var rows = page == 1 ? [] : items
+            var ids = Set(rows.map(\.id))
+            for index in page...lastPage {
+                let result = try await model.repository.entries(filter.query(page: index), ledger: ledger)
+                guard request == token, current == target, !Task.isCancelled else { return }
+                rows += result.list.filter { ids.insert($0.id).inserted }
+                let more = index * result.pageSize < result.total
+                if index == lastPage || !more {
+                    loaded = target
+                    total = result.total
+                    months = result.summaries?.flatMap(\.months) ?? []
+                    items = rows
+                    next = index + 1
+                    hasMore = more
+                    break
+                }
+            }
         } catch {
-            guard request == token, !Task.isCancelled else { return }
+            guard request == token, current == target, !Task.isCancelled else { return }
+            if page == 1 { next = 1 }
             self.error = error.localizedDescription
         }
     }

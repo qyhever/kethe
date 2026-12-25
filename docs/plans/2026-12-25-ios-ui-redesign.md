@@ -1,6 +1,6 @@
 # Kethe iOS 页面重构分阶段实施方案
 
-2026-12-25 · 阶段 2 已开始开发，阶段 1、2 待 iOS 验收
+2026-12-25 · 阶段 3 已开始开发，阶段 1–3 待 iOS 验收
 
 [原型与截图](../mvps/ios-2026-12-25/README.md) · [H5 路由](../../kethe-frontend-h5/src/App.tsx) · [iOS 工程说明](../../kethe-ios/README.md) · [既有产品路线](./2026-12-24-ios-app-roadmap.md)
 
@@ -69,6 +69,14 @@ H5 的 48 条路由声明扣除两个重定向、Toast 演示和兜底页后有 
 4. 当前 `EntryFilter` 的关联字段是单个可选字符串，`EntryQuery` 已支持 ID 数组。改为集合选择并稳定序列化，核对 H5 与后端对父分类、子分类、未指定项目和商家的查询语义。沿用 `Money.cents` 和 `LedgerTime`，界面日期含首尾两天，查询截止到次日零点之前。列表、汇总和导出共用条件。
 
 **验收**　执行原型索引中的午餐筛选样例，再覆盖跨月、两账户多选、半选恢复、取消、重置、空结果和金额倒置。用同一测试账本核对 H5 与 iOS 返回的流水 ID 和金额。CSV 保留现有最长 366 天限制。
+
+### 阶段 3 开发与验收记录
+
+- [流水与搜索](../../kethe-ios/Kethe/Features/Entries/EntryList.swift) 共用四种类型、月汇总和按日分组。搜索继承来源条件，返回恢复来源列表。左滑编辑或删除复用流水详情的写入校验和删除确认。月汇总读取同一查询的 summaries[].months，缺失时显示「—」。分页末日有后续数据时，标明日合计只覆盖已加载记录。
+- [右侧抽屉](../../kethe-ios/Kethe/Features/Entries/EntryFilters.swift) 独立维护草稿。点遮罩或右滑取消，重置保留搜索词，应用从第一页重新查询。日期支持快捷范围及自定义单边起止，CSV 需要完整范围且最多 366 天。
+- [筛选模型](../../kethe-ios/Kethe/Models/EntryFilter.swift) 按 ID 排序，列表传数组，导出重复同名参数。父分类匹配自身和子分类，全选发送父子 ID，半选只发送选中的子 ID。项目和商家选「不限」时省略字段，可包含未指定的流水。勾选全部具名选项仍排除未指定记录。现有接口不支持仅查未指定。
+- [单元测试](../../kethe-ios/KetheTests/EntryFilterTests.swift) 覆盖跨月、多账户、父子联动、类型限制、日期金额校验及月汇总。[UI 测试](../../kethe-ios/KetheUITests/RecordingUITests.swift) 用内存账本检查最低 20 元的午餐、半选恢复、遮罩取消和重置。运行后查看 Flow、Filters、Category-Partial 的 Light 和 Dark 附件。
+- Windows 已检查 Swift 语法树与 Git 差异，后端 ledger.service.spec.ts、ledger.dto.spec.ts 共 105 个测试通过。未连接生产服务。待 Xcode 编译并执行单元与 UI 测试，核对原型、键盘与安全区、分页编辑返回及归档只读，使用同一隔离账本对比 H5 和 iOS 的流水 ID、金额、汇总与 CSV。
 
 ## 阶段 4　图表与账单
 

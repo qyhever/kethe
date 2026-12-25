@@ -13,7 +13,9 @@ actor RecordingFixture: Transport {
     private var entries: [[String: Any]] = []
     private var nextID = 9
     private let names = ["1": "现金", "2": "银行卡"]
-    private let categories = ["2": "测试餐饮", "3": "午餐", "4": "工资", "5": "交通", "6": "地铁"]
+    private let categories = ["2": "测试餐饮", "3": "午餐", "4": "工资", "5": "交通", "6": "地铁", "7": "早餐"]
+    private let flowSample = ProcessInfo.processInfo.arguments.contains("-FlowSample")
+
     private var homeSample: [String: Any] {
         let start = LedgerTime.calendar.startOfDay(for: Date())
         func row(_ id: String, _ icon: String, _ name: String, _ account: String, _ note: String,
@@ -35,8 +37,74 @@ actor RecordingFixture: Transport {
                 "recent": ["list": rows]]
     }
 
+    private func queryPage(_ request: URLRequest, rows: [[String: Any]]) throws -> [String: Any] {
+        guard let data = request.httpBody,
+              let query = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw APIError.invalidResponse
+        }
+        let start = (query["startTime"] as? String).flatMap(LedgerTime.parse)
+        let end = (query["endTime"] as? String).flatMap(LedgerTime.parse)
+        let minimum = Int(query["minAmount"] as? String ?? "") ?? 0
+        let maximum = Int(query["maxAmount"] as? String ?? "") ?? Int.max
+        let matches = rows.filter { row in
+            guard let time = LedgerTime.parse(row["transactionTime"] as? String ?? ""),
+                  time >= (start ?? .distantPast), time < (end ?? .distantFuture),
+                  let cents = Int(row["amount"] as? String ?? ""),
+                  cents >= minimum, cents <= maximum else { return false }
+            if let type = query["transactionType"] as? Int, type != row["transactionType"] as? Int { return false }
+            if let ids = query["categoryIds"] as? [String] {
+                let id = row["categoryId"] as? String ?? ""
+                let parent = ["3": "2", "7": "2", "6": "5"][id] ?? ""
+                if !ids.contains(id) && !ids.contains(parent) { return false }
+            }
+            if let ids = query["accountIds"] as? [String],
+               !ids.contains(row["accountId"] as? String ?? ""),
+               !ids.contains(row["targetAccountId"] as? String ?? "") { return false }
+            for key in ["memberId", "merchantId", "expenseProjectId"] {
+                if let ids = query[key + "s"] as? [String], !ids.contains(row[key] as? String ?? "") { return false }
+            }
+            if let term = query["keyword"] as? String {
+                let fields = ["remark", "categoryName", "accountName", "targetAccountName"]
+                return fields.contains { (row[$0] as? String)?.contains(term) == true } ||
+                    Money.cents(term) == String(cents)
+            }
+            return true
+        }
+        let monthly = Dictionary(grouping: matches) { row in
+            let date = LedgerTime.parse(row["transactionTime"] as? String ?? "")
+            return date.map { LedgerTime.label($0, format: "yyyy-MM") } ?? ""
+        }
+        let summaries = monthly.map { key, group -> [String: String] in
+            func sum(_ kind: Int) -> Int {
+                group.filter { $0["transactionType"] as? Int == kind }
+                    .reduce(0) { $0 + (Int($1["amount"] as? String ?? "") ?? 0) }
+            }
+            let income = sum(2), expense = sum(1)
+            return ["month": key, "income": String(income), "expense": String(expense),
+                    "balance": String(income - expense)]
+        }
+        let page = query["currentPage"] as? Int ?? 1
+        let size = query["pageSize"] as? Int ?? 30
+        return ["list": Array(matches.dropFirst((page - 1) * size).prefix(size)),
+                "total": matches.count, "currentPage": page, "pageSize": size, "summaries": [["months": summaries]]]
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, Int) {
         let archived = request.url?.query?.contains("ledgerId=2") == true
+        if flowSample && nextID == 9 {
+            let sample = homeSample["recent"] as? [String: [[String: Any]]]
+            entries = sample?["list"] ?? []
+            for index in entries.indices {
+                entries[index]["categoryId"] = ["3", "6", "7"][index]
+                entries[index]["accountId"] = index == 1 ? "2" : "1"
+                entries[index]["accountName"] = names[index == 1 ? "2" : "1"]
+                if index == 2 {
+                    entries[index]["categoryName"] = categories["7"]
+                    entries[index]["remark"] = "早餐"
+                }
+            }
+            nextID = 10
+        }
         let visible = archived ? [] : entries
         var income = 0
         var expense = 0
@@ -70,7 +138,9 @@ actor RecordingFixture: Transport {
                 row["parentId"] = parent
                 return row
             }
-            result = [node("2", "food", children: [node("3", "lunch", parent: "2")]),
+            var food = [node("3", "lunch", parent: "2")]
+            if flowSample { food.insert(node("7", "breakfast", parent: "2"), at: 0) }
+            result = [node("2", "food", children: food),
                       node("5", "transport", children: [node("6", "train", parent: "5")]), node("4", "salary")]
         case "/members", "/merchants", "/expense-projects": result = [String]()
         case "/dashboard/overview" where !archived && ProcessInfo.processInfo.arguments.contains("-HomeSample"):
@@ -79,8 +149,7 @@ actor RecordingFixture: Transport {
             result = ["month": summary, "week": summary, "today": summary,
                       "recent": ["list": visible]] as [String: Any]
         case "/transactions/query":
-            let rows = visible
-            result = ["list": rows, "total": rows.count, "currentPage": 1, "pageSize": 30] as [String: Any]
+            result = try queryPage(request, rows: visible)
         case "/reports/account-transactions", "/reports/categories":
             result = ["list": [String]()]
         case "/bills/monthly", "/bills/yearly":

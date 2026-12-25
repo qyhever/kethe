@@ -5,6 +5,7 @@ struct EntryDetail: View {
     let ledger: Ledger
     let id: String
     var editOnOpen = false
+    var deleteOnOpen = false
     @State private var openedEditor = false
     @Environment(\.dismiss) private var dismiss
     @State private var entry: Entry?
@@ -50,10 +51,10 @@ struct EntryDetail: View {
         .toolbar { Button("关闭") { dismiss() }.disabled(busy) }
         .task {
             await load()
-            if editOnOpen, !openedEditor, !ledger.isArchived, model.selected == ledger,
+            if (editOnOpen || deleteOnOpen), !openedEditor, !ledger.isArchived, model.selected == ledger,
                !Task.isCancelled, let entry {
                 openedEditor = true
-                editing = entry
+                if deleteOnOpen { confirm = true } else { editing = entry }
             }
         }
         .sheet(item: $editing, onDismiss: {

@@ -2,6 +2,63 @@ import XCTest
 
 final class RecordingUITests: XCTestCase {
     @MainActor
+    func testLunchFilterAndReset() {
+        continueAfterFailure = false
+        for style in ["Light", "Dark"] { checkLunchFilter(style) }
+    }
+
+    @MainActor
+    private func checkLunchFilter(_ style: String) {
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AppleLanguages", "(zh-Hans)", "-" + style]
+        app.launch()
+        func tap(_ label: String) {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+            button.tap()
+        }
+        func capture(_ name: String) {
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = name + "-" + style
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        tap("流水")
+        XCTAssertTrue(app.buttons["entry.9"].waitForExistence(timeout: 6))
+        capture("Flow")
+        tap("筛选")
+        let category = app.buttons["filter.分类"]
+        XCTAssertTrue(category.waitForExistence(timeout: 6))
+        capture("Filters")
+        tap("支出")
+        tap("filter.分类")
+        tap("午餐")
+        XCTAssertEqual(app.buttons["测试餐饮"].value as? String, "部分选中")
+        capture("Category-Partial")
+        tap("完成")
+        let amount = app.textFields["最低金额"]
+        if !amount.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        amount.tap()
+        amount.typeText("20")
+        tap("应用筛选")
+        XCTAssertTrue(app.staticTexts["共 1 笔"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["entry.9"].exists)
+        XCTAssertTrue(app.buttons["entry.9"].label.contains("32.50"))
+        tap("筛选")
+        tap("filter.分类")
+        XCTAssertEqual(app.buttons["测试餐饮"].value as? String, "部分选中")
+        tap("完成")
+        tap("重置")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).tap()
+        XCTAssertTrue(app.staticTexts["共 1 笔"].waitForExistence(timeout: 6))
+        tap("筛选")
+        tap("重置")
+        tap("应用筛选")
+        XCTAssertTrue(app.staticTexts["共 3 笔"].waitForExistence(timeout: 6))
+        app.terminate()
+    }
+
+    @MainActor
     func testHomeAppearance() {
         continueAfterFailure = false
         for style in ["Light", "Dark"] {
@@ -94,7 +151,7 @@ final class RecordingUITests: XCTestCase {
             XCTAssertTrue(card.waitForExistence(timeout: 6))
             card.tap()
             XCTAssertTrue(app.staticTexts[period].waitForExistence(timeout: 6))
-            app.buttons["完成"].tap()
+            app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
         }
         let search = app.buttons["搜索流水"]
         XCTAssertTrue(search.waitForExistence(timeout: 6))

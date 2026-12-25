@@ -79,7 +79,14 @@ struct RecentEntries: Codable, Equatable {
     let list: [Entry]
 }
 
+struct EntryMonth: Decodable {
+    let month: String
+    let income, expense, balance: Money
+}
+
 struct EntryPage: Decodable {
+    struct Year: Decodable { let months: [EntryMonth] }
+    let summaries: [Year]?
     let list: [Entry]
     let total, currentPage, pageSize: Int
 }
@@ -96,16 +103,13 @@ struct EntryQuery: Encodable, Equatable {
     var categoryIds, memberIds, merchantIds, expenseProjectIds: [String]?
 
     init(link: EntryLink, page: Int) {
+        self = EntryFilter(link: link).query(page: page)
+    }
+
+    init(start: Date?, end: Date?, page: Int) {
+        startTime = start?.ISO8601Format()
+        endTime = end?.ISO8601Format()
         currentPage = page
-        startTime = nil
-        endTime = nil
-        switch link.kind {
-        case .account: accountIds = [link.id]
-        case .category: categoryIds = [link.id]
-        case .member: memberIds = [link.id]
-        case .merchant: merchantIds = [link.id]
-        case .project: expenseProjectIds = [link.id]
-        }
     }
 
     init(month: Date, page: Int) {
@@ -113,9 +117,7 @@ struct EntryQuery: Encodable, Equatable {
     }
 
     init(range: DateInterval, page: Int = 1) {
-        startTime = range.start.ISO8601Format()
-        endTime = range.end.ISO8601Format()
-        currentPage = page
+        self.init(start: range.start, end: range.end, page: page)
     }
 
     init(checking body: EntryBody) {

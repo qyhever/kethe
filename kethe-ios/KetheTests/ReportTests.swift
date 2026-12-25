@@ -20,8 +20,10 @@ struct ReportTests {
     @Test func exportUsesAllFiltersWithoutPagination() throws {
         let period = ReportPeriod(Date(), yearly: false)
         var filter = EntryFilter(range: period.range, keyword: " 午餐 ", minimum: "0.01", maximum: "35.20",
-                                 kind: .expense, account: "1", category: "2", member: "3",
-                                 merchant: "4", project: "5")
+                                 kind: .expense, accounts: ["1"], categories: ["2"])
+        filter.members = ["3"]
+        filter.merchants = ["4"]
+        filter.projects = ["5"]
         #expect(filter.valid)
         let query = filter.query(page: 3)
         let params = Dictionary(uniqueKeysWithValues: query.exportParameters.map { ($0.name, $0.value ?? "") })
