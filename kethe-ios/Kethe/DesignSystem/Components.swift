@@ -55,3 +55,46 @@ struct EmptyLedgerView: View {
         }
     }
 }
+
+extension Theme {
+    static func adaptive(_ light: Int, _ dark: Int) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
+
+    static let canvas = adaptive(0xf1f4f9, 0x090b10)
+    static let surface = adaptive(0xffffff, 0x191d25)
+    static let ink = adaptive(0x172338, 0xf5f7fc)
+    static let muted = adaptive(0x697993, 0xa1aec2)
+    static let blue = adaptive(0x086cea, 0x5aa8ff)
+    static let line = adaptive(0xe9edf4, 0x303541)
+}
+
+struct GlassCapsule: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if opaque {
+            content.background(Theme.surface, in: Capsule())
+                .overlay(Capsule().stroke(Theme.line))
+        } else {
+            #if compiler(>=6.2)
+            if #available(iOS 26, *) {
+                content.glassEffect(.regular, in: Capsule())
+            } else {
+                material(content)
+            }
+            #else
+            material(content)
+            #endif
+        }
+    }
+
+    private func material(_ content: Content) -> some View {
+        content.background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.32)))
+    }
+}

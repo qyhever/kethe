@@ -25,7 +25,7 @@ struct CurrentUser: Decodable {
     let isSystemDefault: Bool?
 }
 
-struct Ledger: Codable, Identifiable, Equatable {
+struct Ledger: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let isDefault: Bool
@@ -54,6 +54,22 @@ struct Money: Codable, Equatable {
 }
 
 struct Summary: Codable, Equatable {
+    struct Trends: Codable, Equatable {
+        struct Change: Codable, Equatable {
+            let direction: String?
+            let percentage: Decimal?
+
+            var label: String {
+                guard let percentage, let direction,
+                      let symbol = ["up": "↑", "down": "↓", "flat": "→"][direction] else { return "—" }
+                let number = percentage.formatted(.number.locale(Locale(identifier: "zh_CN"))
+                    .precision(.fractionLength(1)))
+                return "\(symbol) \(number)%"
+            }
+        }
+        let expense: Change?
+    }
+    let trends: Trends?
     let income: Money
     let expense: Money
     let balance: Money
@@ -61,7 +77,7 @@ struct Summary: Codable, Equatable {
 
 struct Overview: Codable, Equatable {
     let month: Summary
-    let today: Summary
-    let week: Summary
+    let today: Summary?
+    let week: Summary?
     let recent: RecentEntries
 }

@@ -60,6 +60,7 @@ struct Entry: Codable, Identifiable, Equatable {
     let amount: Money
     let transactionTime: String
     let timePrecision: Int
+    var iconKey: String? = nil
     let remark, categoryId, categoryName, parentCategoryName, targetAccountId, targetAccountName: String?
     let memberId, memberName, merchantId, merchantName, expenseProjectId, expenseProjectName: String?
 

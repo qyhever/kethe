@@ -2,156 +2,178 @@ import SwiftUI
 
 struct HomeView: View {
     let model: AppModel
-    private enum Route: Identifiable {
-        case create(Ledger), list(Ledger), detail(Ledger, Entry)
-        var id: String {
-            switch self {
-            case .create: "create"
-            case .list: "list"
-            case .detail(_, let item): item.id
-            }
-        }
-    }
-    @State private var route: Route?
+    let openChart: () -> Void
+    @ScaledMetric(relativeTo: .title2) private var headingSize: CGFloat = 24
+    @State private var detailID: String?
+    @State private var choosing = false
+    @State private var managing = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if let selected = model.selected {
-                    Menu {
-                        ForEach(model.ledgers + model.archived) { ledger in
-                            Button {
-                                Task { await model.select(ledger) }
-                            } label: {
-                                if selected.id == ledger.id {
-                                    Label(ledger.name + (ledger.isArchived ? "（归档）" : ""), systemImage: "checkmark")
-                                } else {
-                                    Text(ledger.name + (ledger.isArchived ? "（归档）" : ""))
-                                }
+        GeometryReader { geometry in
+            let compact = geometry.size.width <= 370
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    if let ledger = model.selected {
+                        header(ledger, compact: compact)
+                        if ledger.isArchived { Label("已归档 · 仅可查看", systemImage: "lock") }
+                    }
+                    if let date = model.cachedAt {
+                        Text("只读缓存 · 更新于 \(date.formatted())，未计入待提交流水")
+                            .font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                    SyncStatus(model: model)
+                    switch model.dashboard {
+                    case .loading:
+                        LoadingView()
+                    case .empty:
+                        EmptyLedgerView { Task { await model.reload() } }
+                        NavigationLink("账本管理") { LedgerManager(model: model) }
+                    case .failed(let message):
+                        RetryView(message: message) { Task { await model.reload() } }
+                    case .ready(let overview):
+                        if let ledger = model.selected {
+                            MonthCard(month: overview.month, compact: compact, openChart: openChart)
+                            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 11)) :
+                                AnyLayout(HStackLayout(spacing: 11))
+                            layout {
+                                period(.today, overview.today, ledger, compact)
+                                period(.week, overview.week, ledger, compact)
                             }
-                        }
-                    } label: {
-                        HStack {
-                            Text(selected.name).font(Theme.heading).foregroundStyle(.primary)
-                            Image(systemName: "chevron.down.circle.fill").font(.title2)
-                        }
-                    }
-                    .accessibilityHint("切换账本")
-                    .accessibilityLabel(selected.name)
-                    NavigationLink {
-                        ReportView(model: model, ledger: selected)
-                    } label: {
-                        Label("账单与报表", systemImage: "chart.bar.xaxis")
-                    }
-                    if selected.isArchived {
-                        Label("已归档 · 仅可查看", systemImage: "lock")
-                    } else {
-                        Button { route = .create(selected) } label: {
-                            Label("记一笔", systemImage: "plus").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                    }
-                }
-
-                if let date = model.cachedAt {
-                    Text("只读缓存 · 更新于 \(date.formatted())，未计入待提交流水")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                SyncStatus(model: model)
-                switch model.dashboard {
-                case .loading:
-                    LoadingView()
-                case .empty:
-                    EmptyLedgerView { Task { await model.reload() } }
-                case .failed(let message):
-                    RetryView(message: message) { Task { await model.reload() } }
-                case .ready(let overview):
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("本月结余").foregroundStyle(.secondary)
-                        AmountText(value: overview.month.balance).font(Theme.heading)
-                        Divider()
-                        summaryRow("收入", overview.month.income)
-                        summaryRow("支出", overview.month.expense)
-                    }
-                    .padding(20)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 20))
-
-                    VStack(spacing: 16) {
-                        summaryRow("今日支出", overview.today.expense)
-                        Divider()
-                        summaryRow("本周支出", overview.week.expense)
-                    }
-                    .padding(20)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 20))
-                    HStack {
-                        Text("近期流水").font(.headline)
-                        Spacer()
-                        Button("全部流水") {
-                            if let ledger = model.selected { route = .list(ledger) }
-                        }
-                    }
-                    if overview.recent.list.isEmpty {
-                        Text("还没有流水").foregroundStyle(.secondary)
-                    }
-                    ForEach(overview.recent.list) { item in
-                        Button {
-                            if let ledger = model.selected { route = .detail(ledger, item) }
-                        } label: { EntryRow(item: item) }
-                        .accessibilityIdentifier("recent." + item.id)
-                        .buttonStyle(.plain)
-                        Divider()
-                    }
-                    if let error = model.balanceError {
-                        RetryView(message: error) { Task { await model.refreshBalances() } }
-                    } else if !model.balances.isEmpty {
-                        DisclosureGroup("账户余额（所有账本共用）") {
-                            ForEach(model.balances) { account in
-                                summaryRow(account.name, account.currentBalance)
-                            }
+                            recent(overview.recent, ledger)
+                            balances
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, compact ? 10 : 16)
+                .padding(.bottom, 24)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+            .refreshable { await model.reload() }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("概览")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationLink("管理") { ManagementView(model: model) }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    PersonalView(model: model)
-                } label: {
-                    Label("个人中心", systemImage: "person.crop.circle")
-                }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.ink)
+        .background(Theme.canvas.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(item: $detailID) { id in
+            if let ledger = model.selected {
+                EntryDetail(model: model, ledger: ledger, id: id, editOnOpen: !ledger.isArchived)
             }
         }
-        .sheet(item: $route) { destination in
-            NavigationStack {
-                switch destination {
-                case .create(let ledger): EntryEditor(model: model, ledger: ledger, original: nil)
-                case .list(let ledger): EntryList(model: model, ledger: ledger)
-                case .detail(let ledger, let item): EntryDetail(model: model, ledger: ledger, id: item.id)
-                }
-            }
+        .navigationDestination(isPresented: $managing) { LedgerManager(model: model) }
+        .sheet(isPresented: $choosing) {
+            ledgerPicker
         }
-        .onChange(of: model.selected) { _, _ in route = nil }
-        .task(id: model.selected?.id) {
-            if let ledger = model.selected { await model.prepareOfflineOptions(for: ledger) }
-        }
-        .refreshable { await model.reload() }
     }
 
-    private func summaryRow(_ title: String, _ value: Money) -> some View {
-        LabeledContent(title) {
-            AmountText(value: value).font(Theme.amount)
+    private func header(_ ledger: Ledger, compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            Button { choosing = true } label: {
+                HStack(spacing: 8) {
+                    Text(ledger.name).font(.system(size: compact ? headingSize * 21 / 24 : headingSize, weight: .bold)).tracking(-0.75)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Image(systemName: "chevron.down").font(.footnote)
+                }.frame(minHeight: 44)
+            }
+            .accessibilityLabel(ledger.name)
+            .accessibilityHint("切换账本")
+            Spacer(minLength: 0)
+            NavigationLink {
+                EntryList(model: model, ledger: ledger, searching: true)
+            } label: {
+                Image(systemName: "magnifyingglass").font(.title3)
+                    .frame(width: 44, height: 44).modifier(GlassCapsule())
+            }
+            .accessibilityLabel("搜索流水")
+            NavigationLink {
+                EntryList(model: model, ledger: ledger)
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "line.3.horizontal.decrease")
+                    Text("流水")
+                }
+                .font(.subheadline.weight(.semibold)).fixedSize()
+                .padding(.horizontal, 14).frame(minHeight: 44).modifier(GlassCapsule())
+            }
+        }
+        .frame(minHeight: 62)
+        .padding(.bottom, -5)
+    }
+
+    private var ledgerPicker: some View {
+        NavigationStack {
+            List {
+                ForEach(model.ledgers + model.archived) { ledger in
+                    Button {
+                        choosing = false
+                        if ledger != model.selected { Task { await model.select(ledger) } }
+                    } label: {
+                        HStack {
+                            Text(ledger.name + (ledger.isArchived ? "（归档）" : ""))
+                            Spacer()
+                            if model.selected == ledger { Image(systemName: "checkmark").foregroundStyle(Theme.blue) }
+                        }.foregroundStyle(Theme.ink).contentShape(Rectangle())
+                    }
+                }
+                Button("账本管理") {
+                    choosing = false
+                    managing = true
+                }
+            }
+            .navigationTitle("切换账本").navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+    }
+
+    private func period(_ period: HomePeriod, _ summary: Summary?, _ ledger: Ledger, _ compact: Bool) -> some View {
+        NavigationLink {
+            EntryList(model: model, ledger: ledger, report: EntryFilter(range: period.range(at: Date())),
+                      caption: period.rawValue)
+        } label: {
+            PeriodCard(period: period, summary: summary, compact: compact)
+        }
+        .accessibilityIdentifier("home." + period.rawValue)
+    }
+
+    @ViewBuilder private func recent(_ recent: RecentEntries, _ ledger: Ledger) -> some View {
+        HStack {
+            Text("最近流水").font(.title3.bold())
+            Spacer()
+            NavigationLink {
+                EntryList(model: model, ledger: ledger)
+            } label: {
+                HStack(spacing: 3) {
+                    Text("更多")
+                    Image(systemName: "chevron.right").font(.caption2)
+                }.font(.footnote).foregroundStyle(Theme.blue).frame(minWidth: 44, minHeight: 44)
+            }
+        }
+        .padding(.bottom, -8)
+        if recent.list.isEmpty {
+            Text("还没有流水").foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity).padding(19)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 23))
+        }
+        ForEach(RecentDay.groups(recent.list)) { day in
+            RecentDayCard(day: day) { detailID = $0 }
+        }
+        NavigationLink {
+            EntryList(model: model, ledger: ledger)
+        } label: {
+            Text("查看更多流水").font(.subheadline.bold()).foregroundStyle(Theme.blue)
+                .frame(maxWidth: .infinity, minHeight: 48).background(Theme.surface, in: Capsule())
+        }
+    }
+
+    @ViewBuilder private var balances: some View {
+        if let error = model.balanceError {
+            RetryView(message: error) { Task { await model.refreshBalances() } }
+        } else if !model.balances.isEmpty {
+            DisclosureGroup("账户余额（所有账本共用）") {
+                ForEach(model.balances) { account in
+                    LabeledContent(account.name) { AmountText(value: account.currentBalance) }
+                }
+            }.padding(15).background(Theme.surface, in: RoundedRectangle(cornerRadius: 23))
         }
     }
 }

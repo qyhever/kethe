@@ -4,6 +4,8 @@ struct EntryDetail: View {
     let model: AppModel
     let ledger: Ledger
     let id: String
+    var editOnOpen = false
+    @State private var openedEditor = false
     @Environment(\.dismiss) private var dismiss
     @State private var entry: Entry?
     @State private var editing: Entry?
@@ -45,7 +47,14 @@ struct EntryDetail: View {
         .navigationTitle("流水详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("关闭") { dismiss() }.disabled(busy) }
-        .task { await load() }
+        .task {
+            await load()
+            if editOnOpen, !openedEditor, !ledger.isArchived, model.selected == ledger,
+               !Task.isCancelled, let entry {
+                openedEditor = true
+                editing = entry
+            }
+        }
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { item in
             NavigationStack { EntryEditor(model: model, ledger: ledger, original: item) }
         }

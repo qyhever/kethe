@@ -13,6 +13,7 @@ struct PersonalView: View {
 
     var body: some View {
         Form {
+            NavigationLink("账本与资料管理") { ManagementView(model: model) }
             if let user {
                 Section("个人资料") {
                     LabeledContent("邮箱", value: user.email ?? "")
@@ -51,7 +52,7 @@ struct PersonalView: View {
                 Button("退出登录", role: .destructive) { model.logout() }
             }
         }
-        .navigationTitle("个人中心")
+        .navigationTitle("我的")
         .disabled(busy)
         .task { if user == nil { await update(.load) } }
         .onChange(of: avatar) { _, item in

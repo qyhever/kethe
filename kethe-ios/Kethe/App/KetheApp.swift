@@ -24,24 +24,37 @@ struct KetheApp: App {
         _model = State(initialValue: AppModel(repository: Repository(api: API(baseURL: url), store: store)))
     }
 
+    #if DEBUG
+    private var testAppearance: ColorScheme? {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("-KetheUITesting"), args.contains("-HomeSample") else { return nil }
+        return args.contains("-Dark") ? .dark : .light
+    }
+    #endif
+
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
+            Group {
                 switch model.screen {
                 case .starting:
                     LoadingView()
                 case .login:
-                    LoginView(model: model)
+                    NavigationStack { LoginView(model: model) }
                 case .home:
-                    HomeView(model: model)
+                    MainTabs(model: model)
                 case .failed(let message):
-                    RetryView(message: message) { Task { await model.restore() } }
-                        .toolbar { Button("退出登录") { model.logout() } }
+                    NavigationStack {
+                        RetryView(message: message) { Task { await model.restore() } }
+                            .toolbar { Button("退出登录") { model.logout() } }
+                    }
                 case .removalFailed:
                     RetryView(message: "无法清除登录凭证，请解锁设备后重试。") { model.logout() }
                 }
             }
             .id(model.screen == .home)
+            #if DEBUG
+            .preferredColorScheme(testAppearance)
+            #endif
             .tint(Theme.action)
             .accessibilityHidden(model.privacy.locked || !model.privacy.active)
             .allowsHitTesting(!model.privacy.locked && model.privacy.active)

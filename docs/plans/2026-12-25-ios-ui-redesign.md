@@ -1,6 +1,6 @@
 # Kethe iOS 页面重构分阶段实施方案
 
-2026-12-25 · 待评审 · 本次交付仅含原型和文档
+2026-12-25 · 阶段 1 已开始开发，待 iOS 验收
 
 [原型与截图](../mvps/ios-2026-12-25/README.md) · [H5 路由](../../kethe-frontend-h5/src/App.tsx) · [iOS 工程说明](../../kethe-ios/README.md) · [既有产品路线](./2026-12-24-ios-app-roadmap.md)
 
@@ -30,6 +30,14 @@ H5 的 48 条路由声明扣除两个重定向、Toast 演示和兜底页后有 
 - 首页按账本切换、搜索与流水入口、本月支出与环比、收入和结余、今日与本周、按日分组的最近流水排列。确认概览响应是否覆盖周期统计与环比，缺失时显示占位，避免用零替代未知值。
 
 **验收**　各标签独立保留滚动位置。取消记账后回到原位置。切换账本清空旧筛选和旧详情，延迟返回的旧账本数据不能覆盖新页面。归档账本只读。
+
+### 阶段 1 验收记录
+
+- 已接入四个导航栈和自定义浮动底栏。图表、账单分别以月、年为初始周期复用原报表，记账与个人中心继续使用原有表单。首页图标使用 SF Symbols。
+- `dashboard/overview` 提供 `month.trends.expense`、`today` 和 `week`。上月基数为零或旧缓存缺失时显示「—」。本周按上海时区从周一开始。最近流水展示返回列表中的前三个日期，日收支仅合计返回的记录，转账不计入。
+- Windows 本地已检查 Swift 语法树和 Git 差异。未连接生产接口。尚未进行 Apple SDK 类型检查、构建或设备验证。
+- [单元测试](../../kethe-ios/KetheTests/HomeTests.swift) 覆盖环比、缺失周期、跨年周界、按日分组与转账。延迟返回场景沿用 [SessionTests](../../kethe-ios/KetheTests/SessionTests.swift)。
+- [UI 测试](../../kethe-ios/KetheUITests/RecordingUITests.swift) 使用 Debug 内存账本。执行阶段 6 的共享方案后，在测试报告查看 `Home-Light`、`Home-Dark` 附件，与最终 HTML 核对。待验证 iOS 17 和 iOS 26 的中置按钮、滚动位置、取消返回、归档只读、降低透明度及小屏安全区。
 
 ## 阶段 2　两级分类与记账闭环
 

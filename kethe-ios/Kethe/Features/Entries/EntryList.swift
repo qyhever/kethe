@@ -27,6 +27,9 @@ struct EntryList: View {
     var link: EntryLink? = nil
     var report: EntryFilter? = nil
     var caption: String? = nil
+    var searching = false
+    @FocusState private var focused: Bool
+    @State private var keyword = ""
     @State private var filter: EntryFilter?
     @State private var filtering = false
     @State private var csv: SharedCSV?
@@ -44,7 +47,9 @@ struct EntryList: View {
     @State private var request = UUID()
 
     private var scope: EntryFilter {
-        report ?? filter ?? EntryFilter(range: LedgerTime.calendar.dateInterval(of: .month, for: month)!)
+        var value = report ?? filter ?? EntryFilter(range: LedgerTime.calendar.dateInterval(of: .month, for: month)!)
+        if searching { value.keyword = keyword }
+        return value
     }
 
     private func query(_ page: Int) -> EntryQuery {
@@ -59,7 +64,7 @@ struct EntryList: View {
                 VStack(alignment: .leading) {
                     Text(caption ?? "已筛选").font(.headline)
                     Text(scope.dates).font(.subheadline)
-                    if !scope.keyword.isEmpty { Text(scope.keyword) }
+                    if !searching && !scope.keyword.isEmpty { Text(scope.keyword) }
                     if report == nil { Button("返回按月查看") { filter = nil } }
                 }
             } else {
@@ -74,7 +79,7 @@ struct EntryList: View {
             }
 
             if link == nil {
-                if report == nil {
+                if report == nil && !searching {
                     Button { filtering = true } label: {
                         Label("搜索与筛选", systemImage: "line.3.horizontal.decrease.circle")
                     }
@@ -114,11 +119,42 @@ struct EntryList: View {
         }
         .navigationTitle(ledger.name + " · 流水")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("完成") { dismiss() } }
-        .sheet(isPresented: $filtering) {
-            EntryFilters(repository: model.repository, ledger: ledger, draft: scope) { filter = $0 }
+        .toolbar {
+            if searching {
+                ToolbarItem(placement: .principal) {
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                        TextField("搜索备注、分类、账户", text: Binding(get: { keyword }, set: {
+                            if $0.utf16.count <= 100 { keyword = $0 }
+                        }))
+                        .focused($focused).submitLabel(.search)
+                    }
+                    .font(.subheadline).padding(.horizontal, 12).frame(height: 44)
+                    .modifier(GlassCapsule())
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { filtering = true } label: { Label("筛选", systemImage: "slider.horizontal.3") }
+                }
+            } else {
+                ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } }
+            }
         }
-        .task(id: query(1)) { await load(page: 1) }
+        .onAppear { if searching { focused = true } }
+        .sheet(isPresented: $filtering) {
+            EntryFilters(repository: model.repository, ledger: ledger, draft: scope) {
+                if searching { keyword = $0.keyword }
+                filter = $0
+            }
+        }
+        .task(id: query(1)) {
+            if searching {
+                request = UUID()
+                loading = true
+                items = []
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+            await load(page: 1)
+        }
         .onChange(of: model.changes) { Task { await load(page: 1) } }
         .refreshable { await load(page: 1) }
     }

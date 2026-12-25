@@ -4,8 +4,22 @@ import SwiftUI
 struct ReportView: View {
     let model: AppModel
     let ledger: Ledger
-    @State private var period = ReportPeriod(Date(), yearly: false)
+    let yearly: Bool
+    @State private var period: ReportPeriod
+
+    init(model: AppModel, ledger: Ledger, yearly: Bool = false) {
+        self.model = model
+        self.ledger = ledger
+        self.yearly = yearly
+        _period = State(initialValue: ReportPeriod(Date(), yearly: yearly))
+    }
     @State private var kind = EntryKind.expense
+    private struct ReportRequest: Equatable {
+        let period: ReportPeriod
+        let changes: UUID
+    }
+    private var current: ReportRequest { ReportRequest(period: period, changes: model.changes) }
+    @State private var loaded: ReportRequest?
     @State private var result: LedgerReport?
     @State private var error: String?
     @State private var request = UUID()
@@ -43,10 +57,11 @@ struct ReportView: View {
                 RetryView(message: error) { Task { await load() } }
             } else { LoadingView() }
         }
-        .navigationTitle(ledger.name + " · 报表")
+        .navigationTitle(ledger.name + (yearly ? " · 账单" : " · 图表"))
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: period) { await load() }
-        .onChange(of: model.changes) { Task { await load() } }
+        .task(id: current) {
+            if loaded != current { await load() }
+        }
         .refreshable { await load() }
     }
 
@@ -136,13 +151,15 @@ struct ReportView: View {
 
     private func load() async {
         let token = UUID()
-        let target = period
+        let target = current
         request = token
+        loaded = nil
         result = nil
         error = nil
         do {
-            let report = try await model.repository.report(target, ledger: ledger)
-            guard token == request, target == period else { return }
+            let report = try await model.repository.report(target.period, ledger: ledger)
+            guard token == request, target == current, model.selected == ledger else { return }
+            loaded = target
             result = report
         } catch {
             if token == request, !Task.isCancelled { self.error = error.localizedDescription }

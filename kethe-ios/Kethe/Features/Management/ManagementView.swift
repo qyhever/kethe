@@ -30,7 +30,7 @@ private struct LedgerTemplate: Identifiable, Decodable {
     let id, name, description: String
 }
 
-private struct LedgerManager: View {
+struct LedgerManager: View {
     let model: AppModel
     @State private var templates: [LedgerTemplate] = []
     @State private var template = ""
