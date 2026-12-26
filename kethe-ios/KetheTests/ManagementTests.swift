@@ -130,3 +130,16 @@ struct ManagementTests {
         #expect(json["currency"] as? String == "CNY")
     }
 }
+
+struct AvatarTests {
+    @Test func resolvesUploadedAvatarURLs() {
+        let api = API(baseURL: URL(string: "https://example.org/kethe/api")!)
+        let image = "https://cdn.example.org/uploads/a%20b.jpg?v=2"
+        #expect(api.avatarURL(image)?.absoluteString == image)
+        #expect(api.avatarURL(" http://cdn.example.org:80/uploads/a%20b.jpg?v=2\n")?.absoluteString == image)
+        #expect(api.avatarURL("/uploads/a.png")?.absoluteString == "https://example.org/uploads/a.png")
+        #expect(api.avatarURL(nil) == nil)
+        #expect(api.avatarURL("  ") == nil)
+        #expect(api.avatarURL("file:///avatar.jpg") == nil)
+    }
+}

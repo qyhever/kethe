@@ -38,3 +38,18 @@ extension Repository {
         let _: EmptyResponse = try await authorized("feedbacks", body: JSONEncoder().encode(["content": content]))
     }
 }
+
+extension API {
+    func avatarURL(_ path: String?) -> URL? {
+        guard let path = path?.trimmed, !path.isEmpty,
+              let url = URL(string: path, relativeTo: baseURL),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
+              let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = parts.host, !host.isEmpty else { return nil }
+        if scheme == "http" {
+            parts.scheme = "https"
+            if parts.port == 80 { parts.port = nil }
+        }
+        return parts.url
+    }
+}

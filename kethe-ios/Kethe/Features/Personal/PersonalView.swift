@@ -152,12 +152,28 @@ private struct Avatar: View {
     let path: String?
     let size: CGFloat
 
+    @State private var loaded: (url: URL, image: UIImage)?
+
     var body: some View {
-        let url = path.flatMap { URL(string: $0, relativeTo: model.repository.api.baseURL)?.absoluteURL }
-        AsyncImage(url: url?.scheme == "https" ? url : nil) { image in
-            image.resizable().scaledToFill()
-        } placeholder: { BrandMark(person: true, size: size) }
+        let api = model.repository.api
+        let url = api.avatarURL(path)
+        Group {
+            if let loaded, loaded.url == url {
+                Image(uiImage: loaded.image).renderingMode(.original).resizable().scaledToFill()
+            } else {
+                BrandMark(person: true, size: size)
+            }
+        }
         .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.3))
+        .task(id: url) {
+            guard loaded?.url != url else { return }
+            loaded = nil
+            guard let url,
+                  let (data, status) = try? await api.transport.send(URLRequest(url: url)),
+                  !Task.isCancelled, (200..<300).contains(status),
+                  let image = UIImage(data: data) else { return }
+            loaded = (url, image)
+        }
     }
 }
 
