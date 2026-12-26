@@ -114,10 +114,15 @@ describe('AuthController (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/auth/passkeys/login')
       .set('User-Agent', 'browser')
+      .set('X-Device-Model', 'iPad16,3')
       .send({ challenge, credential: { id: 'key' } })
       .expect(200)
       .expect({ success: true, data: tokens, message: '请求成功' })
-    expect(authService.createLoginSession).toHaveBeenCalledWith(1, 'browser')
+    expect(authService.createLoginSession).toHaveBeenCalledWith(
+      1,
+      'browser',
+      'iPad16,3',
+    )
     expect(authService.notifyLoginSuccess).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'user@example.org' }),
     )
@@ -304,6 +309,7 @@ describe('AuthController (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/auth/login')
       .set('User-Agent', 'kethe-e2e-agent')
+      .set('X-Device-Model', 'iPhone16,1')
       .send({ email: ' USER@Example.com ', password: 'password123' })
       .expect(200)
       .expect({
@@ -321,6 +327,7 @@ describe('AuthController (e2e)', () => {
         password: 'password123',
       },
       'kethe-e2e-agent',
+      'iPhone16,1',
     )
     const anyString: unknown = expect.any(String)
     const uuid: unknown = expect.stringMatching(
@@ -398,6 +405,7 @@ describe('AuthController (e2e)', () => {
 
     await request(app.getHttpServer())
       .post('/api/auth/refresh')
+      .set('X-Device-Model', 'iPhone17,2')
       .send({ refreshToken: 'valid-refresh-token' })
       .expect(200)
       .expect({
@@ -409,7 +417,10 @@ describe('AuthController (e2e)', () => {
         message: ResponseMessageEnum.REFRESH_TOKEN_SUCCESS,
       })
 
-    expect(authService.refresh).toHaveBeenCalledWith('valid-refresh-token')
+    expect(authService.refresh).toHaveBeenCalledWith(
+      'valid-refresh-token',
+      'iPhone17,2',
+    )
   })
 
   it.each([

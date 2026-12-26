@@ -38,7 +38,7 @@ final class Repository {
 
     func authenticate(_ path: String, body: Data) async throws {
         let origin = session
-        let pair: Tokens = try await api.request(path, body: body)
+        let pair: Tokens = try await api.request(path, body: body, deviceModel: DeviceInfo.modelIdentifier)
         guard session == origin else { throw CancellationError() }
         let fresh = Tokens(accessToken: pair.accessToken, refreshToken: pair.refreshToken)
         try store.save(fresh)
@@ -117,7 +117,9 @@ final class Repository {
             defer { if session == origin { refreshTask = nil } }
             do {
                 let body = RefreshBody(refreshToken: old.refreshToken)
-                var next: Tokens = try await api.request("auth/refresh", body: JSONEncoder().encode(body))
+                var next: Tokens = try await api.request(
+                    "auth/refresh", body: JSONEncoder().encode(body), deviceModel: DeviceInfo.modelIdentifier
+                )
                 guard session == origin else { throw CancellationError() }
                 next.offlineOwner = owner
                 try store.save(next)

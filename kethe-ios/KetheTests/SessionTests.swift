@@ -55,7 +55,19 @@ private actor StubServer: Transport {
         func success(_ json: String) -> (Data, Int) {
             (Data(#"{"success":true,"data":\#(json),"message":"成功"}"#.utf8), 200)
         }
+        let model = request.value(forHTTPHeaderField: "X-Device-Model")
+        if ["/api/auth/login", "/api/auth/passkeys/login", "/api/auth/refresh"].contains(url.path) {
+            #if targetEnvironment(simulator)
+            #expect(model == "Simulator")
+            #else
+            #expect(model?.hasPrefix("iPhone") == true || model?.hasPrefix("iPad") == true)
+            #endif
+        } else {
+            #expect(model == nil)
+        }
         switch url.path {
+        case "/api/auth/passkeys/login":
+            return success(#"{"accessToken":"new","refreshToken":"next"}"#)
         case "/api/auth/login":
             #expect(request.httpMethod == "POST")
             let body = try JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data())
@@ -219,6 +231,12 @@ struct SessionTests {
     private func repository(_ server: StubServer, offline: OfflineStore = OfflineStore(memoryOnly: true)) -> Repository {
         let api = API(baseURL: URL(string: "https://example.com/api")!, transport: server)
         return Repository(api: api, store: store, offline: offline)
+    }
+
+    @Test func passkeySessionSendsDeviceModelOnlyAtLogin() async throws {
+        let repo = repository(StubServer(.normal))
+        try await repo.authenticate("auth/passkeys/login", body: Data("{}".utf8))
+        _ = try await repo.user()
     }
 
     @Test func reportAndDownloadShareAuthenticationAndScope() async throws {

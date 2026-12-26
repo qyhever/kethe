@@ -154,7 +154,11 @@ describe('AuthService', () => {
       })
 
       await expect(
-        service.login({ email: 'user@example.com', password: 'password123' }),
+        service.login(
+          { email: 'user@example.com', password: 'password123' },
+          undefined,
+          'iPhone16,1',
+        ),
       ).resolves.toEqual({
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
@@ -177,6 +181,7 @@ describe('AuthService', () => {
         refreshPayload.jti,
         new Date(exp * 1000),
         undefined,
+        'iPhone16,1',
       )
     })
 
@@ -346,7 +351,9 @@ describe('AuthService', () => {
       })
       userService.findOne.mockResolvedValue({ id: 7, isEnabled: true })
 
-      await expect(service.refresh('valid-refresh-token')).resolves.toEqual({
+      await expect(
+        service.refresh('valid-refresh-token', 'iPhone17,2'),
+      ).resolves.toEqual({
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
       })
@@ -371,6 +378,7 @@ describe('AuthService', () => {
         jti,
         refreshPayload.jti,
         new Date(exp * 1000),
+        'iPhone17,2',
       )
     })
 

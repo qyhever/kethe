@@ -11,7 +11,12 @@ import {
   Post,
   Req,
 } from '@nestjs/common'
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger'
 import type {
   AuthenticationResponseJSON,
   RegistrationResponseJSON,
@@ -44,6 +49,7 @@ export class PasskeyController {
 
   @Public()
   @Post('login')
+  @ApiHeader({ name: 'X-Device-Model', required: false, example: 'iPhone16,1' })
   @HttpCode(200)
   @ApiOperation({ summary: '验证通行密钥并创建登录会话' })
   async login(
@@ -54,6 +60,7 @@ export class PasskeyController {
     const tokens = await this.auth.createLoginSession(
       user.id,
       req.get('user-agent'),
+      req.get('x-device-model'),
     )
     recordLogin(this.auth, user.email, req)
     return tokens

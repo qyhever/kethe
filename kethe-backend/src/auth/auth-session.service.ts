@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Raw, Repository } from 'typeorm'
+import { resolveAppleDeviceModel } from './device-model'
 import { AuthSession } from './entities/auth-session.entity'
 
 export function isSessionId(value: unknown): value is string {
@@ -11,6 +12,8 @@ export function isSessionId(value: unknown): value is string {
     )
   )
 }
+
+const unknownDevice = '未知设备'
 
 function getDeviceLabel(userAgent = '') {
   const device = [
@@ -36,7 +39,7 @@ function getDeviceLabel(userAgent = '') {
       browser.find(([pattern]) => pattern.test(userAgent))?.[1],
     ]
       .filter(Boolean)
-      .join(' · ') || '未知设备'
+      .join(' · ') || unknownDevice
   )
 }
 
@@ -55,13 +58,15 @@ export class AuthSessionService {
     refreshJti: string,
     expiresAt: Date,
     userAgent?: string,
+    deviceModel?: string,
   ) {
     const now = new Date()
     await this.sessions.insert({
       id,
       userId,
       refreshJti,
-      deviceLabel: getDeviceLabel(userAgent),
+      deviceLabel:
+        resolveAppleDeviceModel(deviceModel) ?? getDeviceLabel(userAgent),
       createdAt: now,
       lastActiveAt: now,
       expiresAt,
@@ -116,11 +121,24 @@ export class AuthSessionService {
     previousJti: string,
     refreshJti: string,
     expiresAt: Date,
+    deviceModel?: string,
   ) {
-    const result = await this.sessions.update(
-      { ...this.active(userId), id, refreshJti: previousJti },
-      { refreshJti, expiresAt },
-    )
+    const deviceLabel = resolveAppleDeviceModel(deviceModel)
+    const update = this.sessions.createQueryBuilder().update()
+    if (deviceLabel) {
+      update.setParameters({ unknownDevice, deviceLabel })
+    }
+    const result = await update
+      .set({
+        refreshJti,
+        expiresAt,
+        deviceLabel: deviceLabel
+          ? () =>
+              'CASE WHEN device_label = :unknownDevice THEN :deviceLabel ELSE device_label END'
+          : undefined,
+      })
+      .where({ ...this.active(userId), id, refreshJti: previousJti })
+      .execute()
     return result.affected === 1
   }
 

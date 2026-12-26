@@ -12,7 +12,13 @@ import {
   Post,
   Req,
 } from '@nestjs/common'
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger'
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger'
 import {
   ApiAccessTokenErrorResponse,
   ApiValidationErrorResponse,
@@ -139,6 +145,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @ApiHeader({ name: 'X-Device-Model', required: false, example: 'iPhone16,1' })
   @Public()
   @HttpCode(HttpStatus.OK)
   @SuccessMessage(ResponseMessageEnum.LOGIN_SUCCESS)
@@ -155,7 +162,11 @@ export class AuthController {
   @ApiValidationErrorResponse()
   async login(@Body() dto: LoginDto, @Req() request: RequestWithContext) {
     const userAgent = request.get('user-agent')
-    const result = await this.authService.login(dto, userAgent)
+    const result = await this.authService.login(
+      dto,
+      userAgent,
+      request.get('x-device-model'),
+    )
 
     if (!('error' in result)) {
       recordLogin(this.authService, dto.email, request)
@@ -220,6 +231,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @ApiHeader({ name: 'X-Device-Model', required: false, example: 'iPhone16,1' })
   @Public()
   @HttpCode(HttpStatus.OK)
   @SuccessMessage(ResponseMessageEnum.REFRESH_TOKEN_SUCCESS)
@@ -233,7 +245,10 @@ export class AuthController {
     data: { model: AuthTokensDto },
   })
   @ApiValidationErrorResponse()
-  refresh(@Body() dto: RefreshTokenDto) {
-    return this.authService.refresh(dto.refreshToken)
+  refresh(@Body() dto: RefreshTokenDto, @Req() request: RequestWithContext) {
+    return this.authService.refresh(
+      dto.refreshToken,
+      request.get('x-device-model'),
+    )
   }
 }

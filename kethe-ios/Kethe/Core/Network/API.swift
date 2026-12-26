@@ -60,7 +60,8 @@ struct API: Sendable {
     func request<Value: Decodable & Sendable>(
         _ path: String, token: String? = nil, ledgerID: String? = nil,
         body: Data? = nil, method: String? = nil, query: [URLQueryItem] = [],
-        contentType: String = "application/json", as type: Value.Type = Value.self
+        contentType: String = "application/json", deviceModel: String? = nil,
+        as type: Value.Type = Value.self
     ) async throws -> Value {
         guard baseURL.scheme == "https", let host = baseURL.host,
               !host.hasSuffix(".invalid") else { throw APIError.configuration }
@@ -78,6 +79,9 @@ struct API: Sendable {
             url = escaped
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        if let deviceModel {
+            request.setValue(deviceModel, forHTTPHeaderField: "X-Device-Model")
+        }
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }

@@ -48,6 +48,7 @@ export class AuthService {
   async login(
     dto: LoginDto,
     userAgent?: string,
+    deviceModel?: string,
   ): Promise<
     { accessToken: string; refreshToken: string } | ServiceErrorResult
   > {
@@ -71,16 +72,27 @@ export class AuthService {
       }
     }
 
-    return this.createLoginSession(user.id, userAgent)
+    return this.createLoginSession(user.id, userAgent, deviceModel)
   }
 
-  async createLoginSession(userId: number, userAgent?: string) {
+  async createLoginSession(
+    userId: number,
+    userAgent?: string,
+    deviceModel?: string,
+  ) {
     const sid = randomUUID()
     const { tokens, refreshJti, expiresAt } = await this.issueTokens(
       userId,
       sid,
     )
-    await this.sessions.create(sid, userId, refreshJti, expiresAt, userAgent)
+    await this.sessions.create(
+      sid,
+      userId,
+      refreshJti,
+      expiresAt,
+      userAgent,
+      deviceModel,
+    )
     return tokens
   }
 
@@ -155,6 +167,7 @@ export class AuthService {
 
   async refresh(
     refreshToken: string,
+    deviceModel?: string,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     let payload: unknown
 
@@ -208,6 +221,7 @@ export class AuthService {
         payload.jti,
         refreshJti,
         expiresAt,
+        deviceModel,
       ))
     ) {
       throw new UnauthorizedException(
