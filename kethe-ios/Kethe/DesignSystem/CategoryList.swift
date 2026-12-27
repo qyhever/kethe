@@ -79,6 +79,7 @@ struct CategoryList<Node: CategoryNode>: View {
 
     private func row(_ item: Node, siblings: [Node], count: Int?) -> some View {
         let child = count == nil
+        let rowHeight: CGFloat = child ? 51 : 68
         let open = expanded.contains(item.id)
         return HStack(spacing: 0) {
             if child {
@@ -121,12 +122,14 @@ struct CategoryList<Node: CategoryNode>: View {
                 else { expanded.insert(item.id) }
             } label: {
                 Image(systemName: (count ?? 0) == 0 ? "chevron.right" : open ? "chevron.up" : "chevron.down")
-                    .font(.caption.bold()).foregroundStyle(Theme.muted).frame(width: 44, height: 44)
+                    .font(.caption.bold()).foregroundStyle(Theme.muted)
+                    .frame(width: 44, height: rowHeight)
+                    .padding(.trailing, 8)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(((count ?? 0) == 0 ? "查看" : open ? "收起" : "展开") + item.name)
         }
-        .padding(.leading, 15).padding(.trailing, 8)
-        .frame(minHeight: child ? 51 : 68)
+        .padding(.leading, 15)
         .background(child ? Theme.canvas.opacity(0.43) : Theme.surface)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, child && item.id != siblings.last?.id ? 36 : 0)
