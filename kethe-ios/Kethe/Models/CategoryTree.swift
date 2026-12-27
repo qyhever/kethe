@@ -3,6 +3,7 @@ import Foundation
 protocol CategoryNode: Identifiable where ID == String {
     var name: String { get }
     var iconKey: String? { get }
+    var svgContent: String? { get }
     var iconColor: String? { get }
     var type: EntryKind? { get }
     var active: Bool { get }

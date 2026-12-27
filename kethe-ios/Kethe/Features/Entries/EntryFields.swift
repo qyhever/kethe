@@ -109,7 +109,10 @@ struct EntryFields: View {
         VStack(spacing: 0) {
             HStack(spacing: 11) {
                 if let icon { tile(icon) }
-                else { CategoryTile(key: category?.iconKey, kind: draft.kind, color: category?.iconColor, size: 28) }
+                else {
+                    CategoryTile(source: category?.svgContent, key: category?.iconKey, kind: draft.kind,
+                                 color: category?.iconColor, size: 28)
+                }
                 Text(title).fixedSize()
                 Spacer(minLength: 0)
                 Text(value).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)

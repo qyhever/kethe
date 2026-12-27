@@ -13,7 +13,6 @@ struct CategoryIconBadge: View {
     let source, color, key: String?
     let kind: EntryKind?
     let size: CGFloat
-    @State private var rendered: (source: String, image: UIImage)?
 
     private var background: Color {
         let hex = color ?? ""
@@ -22,19 +21,29 @@ struct CategoryIconBadge: View {
     }
 
     var body: some View {
+        let symbol = kind == .transfer ? "arrow.left.arrow.right" : CategoryTile.symbol(key, kind: kind).name
+        CategoryGlyph(source: source, fallback: symbol)
+            .font(.system(size: size * 0.46))
+            .foregroundStyle(.white).frame(width: size * 0.54, height: size * 0.54)
+            .frame(width: size, height: size)
+            .background(background, in: RoundedRectangle(cornerRadius: size * 0.29))
+            .accessibilityHidden(true)
+    }
+}
+
+struct CategoryGlyph: View {
+    let source: String?
+    let fallback: String
+    @State private var rendered: (source: String, image: UIImage)?
+
+    var body: some View {
         Group {
             if let rendered, rendered.source == source {
                 Image(uiImage: rendered.image).renderingMode(.template).resizable().scaledToFit()
             } else {
-                let symbol = kind == .transfer ? "arrow.left.arrow.right" :
-                    CategoryTile.symbol(key, kind: kind).name
-                Image(systemName: symbol).font(.system(size: size * 0.46))
+                Image(systemName: fallback)
             }
         }
-        .foregroundStyle(.white).frame(width: size * 0.54, height: size * 0.54)
-        .frame(width: size, height: size)
-        .background(background, in: RoundedRectangle(cornerRadius: size * 0.29))
-        .accessibilityHidden(true)
         .task(id: source) {
             guard let source = source, !source.isEmpty,
                   let image = await EntryIconRenderer.shared.image(for: source),

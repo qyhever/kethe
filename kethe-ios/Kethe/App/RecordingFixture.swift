@@ -246,6 +246,14 @@ actor RecordingFixture: Transport {
                       children: [[String: Any]] = []) -> [String: Any] {
                 var row: [String: Any] = ["id": id, "name": categories[id]!, "categoryType": id == "4" ? 2 : 1,
                                           "iconKey": icon, "isEnabled": true, "children": children]
+                if icon == "food" {
+                    row["svgContent"] = #"<svg viewBox="0 0 24 24"><path d="M7 3v8m3-8v8M5 7h7m-3 4v10M17 3v18m0-18c3 2 3 7 0 9" fill="none" stroke="currentColor" stroke-width="2"/></svg>"#
+                    row["iconColor"] = "#FF7A1A"
+                }
+                if icon == "lunch" {
+                    row["svgContent"] = #"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 0 16 0H4Zm3 8h10M8 8V5m4 3V3m4 5V5"/></svg>"#
+                    row["iconColor"] = "#FF7A1A"
+                }
                 row["parentId"] = parent
                 return row
             }

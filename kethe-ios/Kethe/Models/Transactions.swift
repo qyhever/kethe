@@ -163,6 +163,7 @@ struct Category: Identifiable, Codable {
 
     var iconKey: String?
     var iconColor: String?
+    var svgContent: String?
 }
 
 struct EntryOptions: Codable {

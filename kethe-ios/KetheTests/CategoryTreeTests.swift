@@ -3,6 +3,23 @@ import Testing
 @testable import Kethe
 
 struct CategoryTreeTests {
+    @Test func categoryIconsForManagementAndEntry() throws {
+        let parent = "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='8'/></svg>"
+        let child = "<svg viewBox='0 0 24 24'><rect width='16' height='16'/></svg>"
+        let data = Data("""
+        [{"id":"a","name":"甲","categoryType":1,"isEnabled":true,"svgContent":"\(parent)","children":[
+          {"id":"b","name":"乙","categoryType":1,"isEnabled":true,"svgContent":"\(child)"}]}]
+        """.utf8)
+        func check<Node: CategoryNode & Decodable>(_ type: Node.Type) throws {
+            let rows = try JSONDecoder().decode([Node].self, from: data)
+            let tree = CategoryTree(rows, kind: .expense)
+            #expect(tree.node("a")?.svgContent == parent)
+            #expect(tree.node("b")?.svgContent == child)
+        }
+        try check(DirectoryItem.self)
+        try check(Kethe.Category.self)
+    }
+
     @Test func scopesAndFiltersBothLevels() throws {
         let data = Data("""
         [{"id":"a","name":"甲","categoryType":1,"isEnabled":true,"children":[

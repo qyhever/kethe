@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct CategoryTile: View {
+    let source: String?
     let key: String?
     let kind: EntryKind?
     let color: String?
@@ -29,7 +30,9 @@ struct CategoryTile: View {
         let icon = Self.symbol(key, kind: kind)
         let rgb = color.flatMap { $0.count == 7 && $0.first == "#" ? Int($0.dropFirst(), radix: 16) : nil }
         let tint = rgb.map { Theme.adaptive($0, $0) } ?? icon.tint
-        Image(systemName: icon.name).font(.system(size: size * 0.51))
+        CategoryGlyph(source: source, fallback: icon.name)
+            .font(.system(size: size * 0.51))
+            .frame(width: size * 0.58, height: size * 0.58)
             .foregroundStyle(tint).frame(width: size, height: size)
             .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: size * 0.35))
             .accessibilityHidden(true)
@@ -96,7 +99,8 @@ struct CategoryList<Node: CategoryNode>: View {
             }
             Button { select(item) } label: {
                 HStack(spacing: 10) {
-                    CategoryTile(key: item.iconKey, kind: item.type, color: item.iconColor, size: child ? 30 : 38)
+                    CategoryTile(source: item.svgContent, key: item.iconKey, kind: item.type,
+                                 color: item.iconColor, size: child ? 30 : 38)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).fontWeight(child ? .regular : .semibold)
                         if let count { Text("\(count) 个子分类").font(.caption).foregroundStyle(Theme.muted) }
