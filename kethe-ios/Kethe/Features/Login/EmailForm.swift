@@ -40,10 +40,8 @@ struct EmailForm: View {
                     registration(compact: compact)
                 }
                 .toolbar(.hidden, for: .navigationBar)
-            } else if fixedEmail {
-                settingsReset
             } else {
-                forgotPassword
+                passwordReset
             }
         }
         .navigationBarBackButtonHidden(busy)
@@ -95,22 +93,25 @@ struct EmailForm: View {
         }
     }
 
-    private var forgotPassword: some View {
-        GeometryReader { proxy in
+    private var passwordReset: some View {
+        let title = fixedEmail ? "重置密码" : "忘记密码"
+        return GeometryReader { proxy in
             let compact = proxy.size.height < 700
             ScrollView {
                 VStack(spacing: 0) {
                     Image("ResetHero").resizable().scaledToFit().frame(width: compact ? 128 : 160)
                         .shadow(color: Theme.blue.opacity(0.18), radius: 8, y: 8)
                         .accessibilityHidden(true)
-                    Text("忘记密码").font(.system(size: compact ? 26 : 29, weight: .bold))
+                    Text(title).font(.system(size: compact ? 26 : 29, weight: .bold))
                         .padding(.top, compact ? 0 : 5)
                     Text("通过邮箱验证码重置你的账户密码")
                         .font(.subheadline).foregroundStyle(Theme.muted).padding(.top, 8)
                     resetCard.padding(.top, compact ? 14 : 18)
-                    Button("返回登录") { dismiss() }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blue)
-                        .frame(minHeight: 44).padding(.top, 15)
+                    if !fixedEmail {
+                        Button("返回登录") { dismiss() }
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blue)
+                            .frame(minHeight: 44).padding(.top, 15)
+                    }
                 }
                 .padding(.horizontal, proxy.size.width <= 380 ? 12 : 15)
                 .padding(.bottom, 30).frame(maxWidth: 430)
@@ -122,12 +123,17 @@ struct EmailForm: View {
                 .opacity(scheme == .dark ? 0.08 : 1).accessibilityHidden(true)
         }
         .foregroundStyle(Theme.ink)
-        .navigationTitle("忘记密码").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
     }
 
     private var resetCard: some View {
         VStack(spacing: 16) {
+            if fixedEmail {
+                Text(emailValid ? "验证码将发送至当前账号绑定的邮箱，重置成功后需重新登录。" : "当前邮箱信息不可用，请重新登录后重试。")
+                    .font(.footnote).foregroundStyle(Theme.muted).lineSpacing(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             labeled("邮箱") { emailField(height: 44) }
             labeled("验证码") { codeField(height: 44) }
             labeled("新密码") {
@@ -150,8 +156,11 @@ struct EmailForm: View {
             }.disabled(!valid).opacity(valid && !busy ? 1 : 0.58)
         }
         .padding(.vertical, 20).padding(.horizontal, 16)
-        .background(Theme.surface.opacity(0.91), in: RoundedRectangle(cornerRadius: 24))
-        .shadow(color: Theme.blue.opacity(0.08), radius: 18, y: 10)
+        .background {
+            RoundedRectangle(cornerRadius: 24)
+                .fill(Theme.surface.opacity(0.91))
+                .shadow(color: Theme.blue.opacity(0.08), radius: 18, y: 10)
+        }
     }
 
     private func labeled<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -163,10 +172,15 @@ struct EmailForm: View {
 
     private func emailField(height: CGFloat) -> some View {
         AuthField(icon: "envelope", active: focus == .email, height: height) {
-            TextField(action == .register ? "请输入邮箱" : "请输入邮箱地址", text: $email)
-                .keyboardType(.emailAddress).textContentType(.emailAddress)
-                .focused($focus, equals: .email).submitLabel(.next)
-                .onSubmit { focus = action == .register ? .password : .code }
+            if fixedEmail {
+                Text(email).foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField(action == .register ? "请输入邮箱" : "请输入邮箱地址", text: $email)
+                    .keyboardType(.emailAddress).textContentType(.emailAddress)
+                    .focused($focus, equals: .email).submitLabel(.next)
+                    .onSubmit { focus = action == .register ? .password : .code }
+            }
         }
     }
 
@@ -186,7 +200,7 @@ struct EmailForm: View {
     }
 
     private var codeInput: some View {
-        TextField(fixedEmail ? "邮箱验证码" : "请输入验证码", text: $code)
+        TextField("请输入验证码", text: $code)
             .keyboardType(.numberPad).textContentType(.oneTimeCode).focused($focus, equals: .code)
     }
 
@@ -200,7 +214,7 @@ struct EmailForm: View {
                     Text("\(max(0, Int(ceil(resendAt.timeIntervalSince(context.date)))))s 后重发")
                 }
             } else {
-                Text(sending ? "发送中…" : fixedEmail ? "获取验证码" : "发送验证码")
+                Text(sending ? "发送中…" : "发送验证码")
             }
         }
         .foregroundStyle(enabled ? Theme.blue : Theme.muted)
@@ -220,34 +234,6 @@ struct EmailForm: View {
     private func submit() {
         guard valid else { return }
         Task { await perform(sendCode: false) }
-    }
-
-    private var settingsReset: some View {
-        SettingsPage {
-            AuthHeader(title: "重置密码", subtitle: "通过邮箱验证码完成验证")
-            VStack(spacing: 0) {
-                LabeledContent("邮箱") {
-                    Text(email).foregroundStyle(Theme.muted)
-                }.settingsField()
-                Divider()
-                HStack {
-                    codeInput
-                    sendButton
-                }.padding(.horizontal, 15).frame(minHeight: 51)
-                Divider()
-                LabeledContent("新密码") {
-                    SecureField("请输入", text: $password).textContentType(.newPassword)
-                }.settingsField()
-                Divider()
-                LabeledContent("确认密码") {
-                    SecureField("请输入", text: $confirmation).textContentType(.newPassword)
-                }.settingsField()
-            }.reportCard()
-            feedback
-            Button(submitting ? "处理中…" : "重置密码", action: submit)
-                .buttonStyle(EntryActionStyle(primary: true)).disabled(!valid)
-        }
-        .navigationTitle("重置密码")
     }
 
     private func perform(sendCode: Bool) async {

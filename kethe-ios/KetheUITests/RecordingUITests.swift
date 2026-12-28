@@ -49,6 +49,40 @@ final class RecordingUITests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsPasswordReset() {
+        continueAfterFailure = false
+        for style in ["Light", "Dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-KetheUITesting", "-HomeSample", "-AppleLanguages", "(zh-Hans)", "-" + style]
+            app.launch()
+            func tap(_ label: String) {
+                let button = app.buttons[label].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+                button.tap()
+            }
+            tap("我的")
+            tap("设置")
+            tap("账号与安全")
+            tap("重置密码")
+            XCTAssertTrue(app.buttons["发送验证码"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.staticTexts["通过邮箱验证码重置你的账户密码"].exists)
+            XCTAssertTrue(app.staticTexts["xiaoman@example.com"].exists)
+            XCTAssertTrue(app.textFields["请输入验证码"].exists)
+            XCTAssertFalse(app.buttons["确认重置"].isEnabled)
+            XCTAssertFalse(app.buttons["返回登录"].exists)
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = "ResetPassword-" + style
+            image.lifetime = .keepAlways
+            add(image)
+            tap("显示密码")
+            XCTAssertTrue(app.textFields["请输入新密码"].exists)
+            XCTAssertTrue(app.secureTextFields["请再次输入新密码"].exists)
+            tap("隐藏密码")
+            XCTAssertTrue(app.secureTextFields["请输入新密码"].exists)
+        }
+    }
+
+    @MainActor
     func testPersonalManagementAndLogout() {
         continueAfterFailure = false
         for style in ["Light", "Dark"] {
@@ -77,7 +111,7 @@ final class RecordingUITests: XCTestCase {
             tap("设置")
             tap("账号与安全")
             tap("重置密码")
-            XCTAssertTrue(app.buttons["获取验证码"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.buttons["发送验证码"].waitForExistence(timeout: 6))
             back()
             tap("登录设备")
             XCTAssertTrue(app.staticTexts["iPhone"].waitForExistence(timeout: 6))
