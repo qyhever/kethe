@@ -166,6 +166,7 @@ export async function request<T = any>(opts: RequestOptions): Promise<T> {
 
   async function send() {
     const response = await requestRaw<T>(opts, sent)
+    if (opts.responseType === 'blob' && response instanceof Blob) return response as T
     if (response.success) return response.data
     throw new ApiError(response.message || '操作失败', undefined, response)
   }

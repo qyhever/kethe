@@ -1,0 +1,60 @@
+.export-page {
+  --flow-blue: var(--color-brand);
+  display: flex;
+  flex-direction: column;
+  max-width: var(--content-max-width);
+  min-height: 100dvh;
+  margin: auto;
+  background: var(--color-background-secondary);
+  font-size: var(--font-size-subheadline);
+}
+.export-page fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
+.export-page h2, .export-page p, .export-page small {
+  display: flex; align-items: center; gap: 5px;
+  margin: 15px 4px 7px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+.export-page fieldset section {
+  padding: 0 15px;
+  border-radius: var(--radius-lg);
+  background: var(--color-background);
+}
+.export-page fieldset button, .export-page footer button { background: transparent; min-height: 44px; }
+.export-row, .export-actions, .export-dates, .export-page footer button {
+  display: flex; align-items: center; gap: 9px;
+}
+.export-row { width: 100%; padding: 13px 0; text-align: left; }
+.export-row + .export-row, .export-row + .export-tabs { border-top: 1px solid var(--color-separator); }
+.export-row svg, .export-page footer button { color: var(--color-brand); }
+.export-row select, .export-row .export-summary {
+  flex: 1; min-width: 0; text-align: right; text-align-last: right; appearance: none;
+  color: var(--color-text-secondary); background: transparent; border: none; text-overflow: ellipsis;
+}
+.export-row span { flex: 1; font-weight: 500; }
+.export-page small { margin: 3px 0 0; font-weight: 400; }
+.export-tabs { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; padding: 12px 0 0; }
+.export-page .export-tabs button, .export-page input {
+  border: none; border-radius: 12px; color: var(--color-text-regular);
+  background: var(--color-background-secondary);
+}
+.export-page .export-tabs button[aria-pressed=true] {
+  color: var(--color-brand); background: var(--color-brand-tint); font-weight: 600;
+}
+.export-page input { width: 100%; font-size: 16px; padding: 10px 12px; margin-bottom: 14px; }
+.export-dates { justify-content: space-evenly; padding: 4px 0; color: var(--color-text-secondary); }
+.export-dates button { flex: 1; font-variant-numeric: tabular-nums; color: var(--color-brand); }
+.export-page footer {
+  position: sticky; bottom: 0; margin-top: auto; padding: 14px 0 calc(12px + var(--safe-bottom));
+  color: var(--color-text-regular); text-align: center; background: var(--color-background-secondary);
+}
+.export-page footer small { display: block; overflow-wrap: anywhere; }
+.export-page footer button { justify-content: center; margin: 6px auto 0; }
+.export-page footer div > button { display: inline-flex; margin: 0; }
+.export-page footer .export-primary {
+  width: 100%; min-height: 50px; margin-top: 9px; border-radius: var(--radius-full);
+  color: var(--color-on-brand); background: var(--color-brand); font-weight: 600; font-size: 17px;
+}
+.export-actions button { flex: 1; }
+.export-page button:disabled { opacity: .48; }
+.export-page button:active { opacity: .72; }

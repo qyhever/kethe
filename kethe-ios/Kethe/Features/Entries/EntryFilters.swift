@@ -1,15 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
-
-struct SharedCSV: Transferable {
-    let data: Data
-    let name: String
-
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .commaSeparatedText) { item in item.data }
-            .suggestedFileName { $0.name }
-    }
-}
 
 enum FilterField: String, CaseIterable {
     case date = "日期范围", category = "分类", account = "账户", member = "成员", project = "消费项目", merchant = "商家"
@@ -72,6 +61,7 @@ struct EntryFilters: View {
     let repository: Repository
     let ledger: Ledger
     @State var draft: EntryFilter
+    var advancedOnly = false
     let apply: (EntryFilter, EntryOptions?) -> Void
     let cancel: () -> Void
     @State private var options: EntryOptions?
@@ -130,8 +120,11 @@ struct EntryFilters: View {
                     Spacer()
                     Button("重置") {
                         typing = false
-                        draft = EntryFilter()
-                        draft.select(.year)
+                        if advancedOnly { draft.clearAdvanced() }
+                        else {
+                            draft = EntryFilter()
+                            draft.select(.year)
+                        }
                     }.foregroundStyle(Theme.blue).frame(minHeight: 44)
                 }
             }.frame(minHeight: 58)
@@ -173,18 +166,20 @@ struct EntryFilters: View {
 
     private var fields: some View {
         VStack(alignment: .leading, spacing: 0) {
-            field(.date)
-            VStack(alignment: .leading, spacing: 13) {
-                heading("流水类型", "arrow.left.arrow.right")
-                HStack(spacing: 6) {
-                    ForEach(EntryFilter.kinds, id: \.self) { kind in
-                        pill(kind?.title ?? "全部", selected: draft.kind == kind) {
-                            draft.changeKind(kind, using: options?.categories)
-                        }.disabled(options == nil && !draft.categories.isEmpty && kind != nil && kind != .transfer)
+            if !advancedOnly {
+                field(.date)
+                VStack(alignment: .leading, spacing: 13) {
+                    heading("流水类型", "arrow.left.arrow.right")
+                    HStack(spacing: 6) {
+                        ForEach(EntryFilter.kinds, id: \.self) { kind in
+                            pill(kind?.title ?? "全部", selected: draft.kind == kind) {
+                                draft.changeKind(kind, using: options?.categories)
+                            }.disabled(options == nil && !draft.categories.isEmpty && kind != nil && kind != .transfer)
+                        }
                     }
-                }
-            }.padding(.vertical, 21)
-            Divider()
+                }.padding(.vertical, 21)
+                Divider()
+            }
             ForEach(FilterField.allCases.dropFirst(), id: \.self) { field($0) }
             VStack(alignment: .leading, spacing: 13) {
                 heading("金额范围", "yensign")

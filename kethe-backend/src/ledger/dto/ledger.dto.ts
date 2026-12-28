@@ -420,6 +420,10 @@ const exportIds = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? [value] : value
 
 export class ExportTransactionsDto extends TransactionGetQueryDto {
+  @IsOptional()
+  @IsIn(['2'])
+  template?: '2'
+
   @Transform(exportIds)
   declare categoryIds?: string[]
 

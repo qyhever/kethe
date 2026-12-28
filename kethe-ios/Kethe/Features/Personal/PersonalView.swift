@@ -49,7 +49,11 @@ struct PersonalView: View {
                 }
             }.reportCard()
             VStack(spacing: 0) {
-                placeholder("数据导出", "arrow.down.to.line", 0)
+                SettingsLink(title: "数据导出", icon: "arrow.down.to.line") {
+                    if let ledger = model.selected {
+                        DataExportView(model: model, ledger: ledger)
+                    } else { Text("暂无可导出的账本") }
+                }
                 Divider()
                 placeholder("主题设置", "paintpalette", 1)
                 Divider()

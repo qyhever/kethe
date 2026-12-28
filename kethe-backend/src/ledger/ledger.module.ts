@@ -1,3 +1,4 @@
+import { ExportService } from './export.service'
 import { UserModule } from '../user/user.module'
 import { PersonalLedger } from './entities/personal-ledger.entity'
 import { PersonalLedgerController } from './personal-ledger.controller'
@@ -61,6 +62,7 @@ import { TransactionController } from './transaction.controller'
     ExportController,
   ],
   providers: [
+    ExportService,
     MerchantService,
     ExpenseProjectService,
     LedgerService,

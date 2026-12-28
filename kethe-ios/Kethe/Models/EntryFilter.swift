@@ -173,3 +173,20 @@ extension EntryQuery {
         return end > start && end.timeIntervalSince(start) <= 366 * 86400
     }
 }
+
+extension EntryFilter {
+    mutating func clearAdvanced() {
+        minimum = ""
+        maximum = ""
+        accounts.removeAll()
+        categories.removeAll()
+        members.removeAll()
+        merchants.removeAll()
+        projects.removeAll()
+    }
+
+    var advancedCount: Int {
+        [accounts, categories, members, merchants, projects].filter { !$0.isEmpty }.count
+            + (minimum.isEmpty && maximum.isEmpty ? 0 : 1)
+    }
+}

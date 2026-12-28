@@ -92,11 +92,20 @@ private actor StubServer: Transport {
         switch url.path {
         case "/api/user/me":
             return success(#"{"id":\#(user),"nickname":"测试"}"#)
+        case "/api/exports/transactions.xlsx":
+            return (Data(#"{"success":false,"message":"当前条件下暂无流水","data":null}"#.utf8), 200)
+        case "/api/exports/transactions/preview":
+            #expect(url.query?.contains("ledgerId=2") == true)
+            #expect(request.httpMethod == "POST")
+            return success(#"{"total":1}"#)
         case "/api/exports/transactions.csv":
             #expect(url.query?.contains("keyword=A%2BB") == true)
             #expect(url.query?.contains("ledgerId=2") == true)
             #expect(url.query?.contains("accountIds=4") == true)
             #expect(url.query?.contains("currentPage") == false)
+            if url.query?.contains("template=2") == true {
+                return (Data("\u{feff}记账日期,记账时间,流水类型,金额\r\n2024-02-01,,支出,35.20\r\n".utf8), 200)
+            }
             return (Data("\u{feff}流水ID,类型,金额最小单位,币种,备注\r\n9,支出,3520,CNY,午餐\r\n".utf8), 200)
         case "/api/bills/yearly", "/api/reports/trend":
             #expect(url.query?.contains("ledgerId=2") == true)
@@ -237,6 +246,27 @@ struct SessionTests {
         let repo = repository(StubServer(.normal))
         try await repo.authenticate("auth/passkeys/login", body: Data("{}".utf8))
         _ = try await repo.user()
+    }
+
+    @Test func exportPreviewAndTemporaryFile() async throws {
+        let repo = repository(StubServer(.rotate))
+        store.pair = Tokens(accessToken: "old", refreshToken: "original")
+        _ = try repo.restore()
+        let ledger = Ledger(id: "2", name: "A/B", isDefault: false, isArchived: false)
+        let date = try #require(LedgerTime.parse("2024-02-28T16:00:00Z"))
+        let filter = EntryFilter(range: EntryPeriod.month.interval(at: date), keyword: "A+B", accounts: ["4"])
+        let query = filter.query(page: 1)
+        #expect(try await repo.exportCount(query, ledger: ledger) == 1)
+        await #expect(throws: APIError.server(200, "当前条件下暂无流水")) {
+            _ = try await repo.downloadEntries(query, ledger: ledger, format: .xlsx)
+        }
+        let name = try ExportFormat.csv.filename(ledger: ledger, filter: filter)
+        #expect(name == "Kethe_A_B_20240201_20240229.csv")
+        var file: ExportFile? = try await repo.downloadEntries(query, ledger: ledger, format: .csv)
+        let url = try #require(try file?.rename(name))
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        file = nil
+        #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 
     @Test func reportAndDownloadShareAuthenticationAndScope() async throws {

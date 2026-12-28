@@ -53,7 +53,9 @@ export function request<T = any>(options: RequestOptions): Promise<T> {
       if (Object.prototype.hasOwnProperty.call(params, key)) {
         const value = params[key]
         if (value !== undefined && value !== null && value !== '') {
-          fullUrl.searchParams.append(key, String(value))
+          for (const item of Array.isArray(value) ? value : [value]) {
+            fullUrl.searchParams.append(key, String(item))
+          }
         }
       }
     }
@@ -128,7 +130,7 @@ export function request<T = any>(options: RequestOptions): Promise<T> {
         const contentType = response.headers.get('content-type')
         const isJson = contentType && contentType.includes('application/json')
 
-        if (responseType === 'blob') {
+        if (responseType === 'blob' && !isJson) {
           bodyParser = 'blob'
         } else if (responseType === 'json') {
           bodyParser = 'json'

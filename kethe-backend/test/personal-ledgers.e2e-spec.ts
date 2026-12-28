@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs'
 import { ConfigModule } from '@nestjs/config'
 import { ValidationPipe, type INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
@@ -427,6 +428,56 @@ mysqlTests('个人多账本 MySQL 验收', () => {
           hasTransactions: true,
         })
       })
+    const exportRange = {
+      startTime: new Date(Date.parse(time) - 86_400_000).toISOString(),
+      endTime: new Date(Date.parse(time) + 86_400_000).toISOString(),
+      memberIds: [homeMember.id],
+    }
+    await api()
+      .post('/exports/transactions/preview')
+      .query(ledgerId(home.id))
+      .send(exportRange)
+      .expect(200, { total: 1 })
+    await api()
+      .post('/exports/transactions/preview')
+      .query(ledgerId(home.id))
+      .send({ ...exportRange, endTime: exportRange.startTime })
+      .expect(400)
+    await api()
+      .get('/exports/transactions.csv')
+      .query({ ...exportRange, ...ledgerId(home.id), template: '2' })
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+      .expect(({ text }) => {
+        expect(text).toContain('"支出","3.00"')
+        expect(text).toContain('家庭支出')
+      })
+    await api()
+      .post('/exports/transactions/preview')
+      .query(ledgerId(home.id))
+      .send({
+        ...exportRange,
+        startTime: '2024-01-01T00:00:00Z',
+        endTime: '2025-01-02T00:00:00Z',
+      })
+      .expect(400)
+    await api()
+      .get('/exports/transactions.xlsx')
+      .query({ ...exportRange, ...ledgerId(otherDefault.id) })
+      .expect(404)
+    const exported = await api()
+      .get('/exports/transactions.xlsx')
+      .responseType('arraybuffer')
+      .query({ ...exportRange, ...ledgerId(home.id) })
+      .expect(200)
+      .expect('Content-Type', /spreadsheetml/)
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(exported.body as Buffer)
+    const details = workbook.getWorksheet('流水明细')!
+    expect(details.rowCount).toBe(2)
+    expect(details.getCell('D2').value).toBe(3)
+    expect(details.getCell('M2').value).toBe('家庭支出')
+    expect(details.getCell('P2').value).toBe(created.id)
     await api()
       .get('/exports/transactions.csv')
       .query({

@@ -78,6 +78,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     request: RequestWithContext,
     statusCode: HttpStatus,
   ): ExceptionLog {
+    const path = request.originalUrl.split('?')[0]
+    const exporting = path.includes('/exports/')
     return {
       category: this.getCategory(exception, statusCode),
       exception:
@@ -86,8 +88,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       message: this.getExceptionMessage(exception),
       method: request.method,
       params: request.params,
-      path: request.originalUrl,
-      query: request.query,
+      path: exporting ? path : request.originalUrl,
+      query: exporting ? {} : request.query,
       requestId: request.requestId,
       statusCode,
       userAgent: request.get('user-agent'),

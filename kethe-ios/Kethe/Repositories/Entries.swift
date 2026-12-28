@@ -9,6 +9,20 @@ extension Repository {
         return page
     }
 
+    func exportCount(_ query: EntryQuery, ledger: Ledger) async throws -> Int {
+        struct Preview: Decodable { let total: Int }
+        guard query.canExport else { throw EntryError.exportRange }
+        let preview: Preview = try await authorized("exports/transactions/preview", ledgerID: ledger.id,
+                                                    body: JSONEncoder().encode(query))
+        return preview.total
+    }
+
+    func downloadEntries(_ query: EntryQuery, ledger: Ledger, format: ExportFormat) async throws -> ExportFile {
+        guard query.canExport else { throw EntryError.exportRange }
+        return try await authorized("exports/transactions." + format.rawValue, ledgerID: ledger.id,
+                                    query: query.exportParameters + [URLQueryItem(name: "template", value: "2")])
+    }
+
     func exportEntries(_ query: EntryQuery, ledger: Ledger) async throws -> CSVDownload {
         guard query.canExport else { throw EntryError.exportRange }
         return try await authorized("exports/transactions.csv", ledgerID: ledger.id, query: query.exportParameters)

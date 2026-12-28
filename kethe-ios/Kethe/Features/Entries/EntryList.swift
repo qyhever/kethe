@@ -39,10 +39,6 @@ struct EntryList: View {
     @State private var deleteError: String?
     @State private var recording = false
     @State private var filtering = false
-    @State private var csv: SharedCSV?
-    @State private var downloadedQuery: EntryQuery?
-    @State private var exporting = false
-    @State private var exportError: String?
     @State private var total = 0
     @State private var items: [Entry] = []
     @State private var summaries: [EntryPage.Year] = []
@@ -166,6 +162,11 @@ struct EntryList: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button { showFilters(true) } label: { Label("筛选", systemImage: "slider.horizontal.3") }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            NavigationLink {
+                DataExportView(model: model, ledger: ledger, scope: scope)
+            } label: { Label("导出当前流水", systemImage: "arrow.down.to.line") }
         }
         if !searching && writable {
             ToolbarItem(placement: .topBarTrailing) {
@@ -379,33 +380,10 @@ struct EntryList: View {
         HStack {
             Text("共 \(total) 笔")
             Spacer()
-            if let csv, downloadedQuery == current.query {
-                ShareLink(item: csv, preview: SharePreview(csv.name)) {
-                    Label("分享 CSV", systemImage: "square.and.arrow.up")
-                }
-            } else if exporting { ProgressView() }
-            else if current.query.canExport {
-                Button("导出 CSV") { Task { await export() } }
-            } else { Text("导出限 366 天内").font(.caption) }
+            NavigationLink("数据导出") {
+                DataExportView(model: model, ledger: ledger, scope: scope)
+            }
         }.font(.footnote).listRowBackground(Color.clear)
-        if let exportError { Text(exportError).foregroundStyle(.red) }
-    }
-
-    private func export() async {
-        let target = current.query
-        guard target.canExport, !exporting else { return }
-        let token = request
-        exporting = true
-        exportError = nil
-        defer { exporting = false }
-        do {
-            let result = try await model.repository.exportEntries(target, ledger: ledger)
-            guard request == token, current.query == target else { return }
-            downloadedQuery = target
-            csv = SharedCSV(data: result.bytes, name: "Kethe-\(ledger.id)-\(scope.dates).csv")
-        } catch {
-            if request == token { exportError = error.localizedDescription }
-        }
     }
 
     private func load(page: Int) async {
@@ -429,9 +407,6 @@ struct EntryList: View {
                 next = 1
                 hasMore = false
             }
-            csv = nil
-            downloadedQuery = nil
-            exportError = nil
         }
         defer { if request == token { loading = false } }
         do {

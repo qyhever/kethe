@@ -76,6 +76,17 @@ describe('GlobalExceptionFilter', () => {
     })
   })
 
+  it('导出异常日志不包含流水筛选条件', () => {
+    request.originalUrl = '/api/exports/transactions.csv?keyword=private'
+    filter.catch(new BadRequestException('日期范围无效'), host)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: '/api/exports/transactions.csv',
+        query: {},
+      }),
+    )
+  })
+
   it('应该记录未知异常堆栈并返回安全消息', () => {
     const exception = new Error('Unexpected failure')
 

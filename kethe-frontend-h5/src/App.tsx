@@ -1,3 +1,4 @@
+import { DataExportPage } from './pages/DataExportPage'
 import { PasskeysPage } from './pages/PasskeysPage'
 import { loadIconCatalog } from './stores/icons'
 import { MerchantListPage, MerchantEditPage } from './pages/MerchantPages'
@@ -138,7 +139,7 @@ function App() {
           <Route path="/profile/accounts/new/details" element={<AccountCreatePage details />} />
           <Route path="/profile/accounts/:id" element={<AccountDetailPage />} />
           <Route path="/profile/accounts/:id/edit" element={<AccountEditPage />} />
-          <Route path="/profile/export" element={<ProfilePlaceholderPage title="数据导出" />} />
+          <Route path="/profile/export" element={<DataExportPage />} />
           <Route path="/profile/theme" element={<ProfilePlaceholderPage title="主题设置" />} />
           <Route path="/profile/currency" element={<ProfilePlaceholderPage title="货币设置" />} />
           <Route path="/profile/about" element={<AboutPage />} />

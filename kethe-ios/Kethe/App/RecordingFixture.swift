@@ -275,6 +275,9 @@ actor RecordingFixture: Transport {
         case "/dashboard/overview":
             result = ["month": summary, "week": summary, "today": summary,
                       "recent": ["list": visible]] as [String: Any]
+        case "/exports/transactions/preview":
+            let page = try queryPage(request, rows: visible)
+            result = ["total": page["total"] as? Int ?? 0]
         case "/transactions/query":
             result = try queryPage(request, rows: visible)
         case "/reports/account-transactions", "/reports/categories", "/reports/trend", "/bills/yearly":

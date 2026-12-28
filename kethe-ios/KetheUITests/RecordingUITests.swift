@@ -2,6 +2,26 @@ import XCTest
 
 final class RecordingUITests: XCTestCase {
     @MainActor
+    func testExportPreview() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-KetheUITesting", "-FlowSample", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        for label in ["我的", "数据导出"] {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), label)
+            if !button.isHittable { app.scrollViews.firstMatch.swipeUp() }
+            button.tap()
+        }
+        let generate = app.buttons["export.generate"]
+        XCTAssertTrue(app.staticTexts["共 3 笔流水"].waitForExistence(timeout: 6))
+        XCTAssertTrue(generate.isEnabled)
+        app.segmentedControls.buttons["收入"].tap()
+        XCTAssertTrue(app.staticTexts["当前条件下暂无流水"].waitForExistence(timeout: 6))
+        XCTAssertFalse(generate.isEnabled)
+    }
+
+    @MainActor
     func testNewLedgerTemplatePicker() {
         continueAfterFailure = false
         let app = XCUIApplication()
