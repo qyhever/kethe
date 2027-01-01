@@ -23,7 +23,8 @@ final class Privacy {
 
     // A separate window covers sheets, pushed views and system snapshots alike.
     private func refreshShield() {
-        if active && !locked {
+        let shouldCover = locked || (enabled && !active)
+        if !shouldCover {
             shield?.isHidden = true
             shield = nil
             previousWindow?.makeKey()
