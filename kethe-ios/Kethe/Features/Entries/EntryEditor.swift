@@ -36,7 +36,6 @@ struct EntryEditor: View {
                     else { dismiss() }
                 } label: {
                     Image(systemName: "xmark").foregroundStyle(Theme.ink)
-                        .frame(width: 44, height: 44).modifier(GlassCapsule())
                 }.accessibilityLabel(editor.pending == nil ? "取消" : "关闭").disabled(editor.busy)
             }
             ToolbarItem(placement: .confirmationAction) {

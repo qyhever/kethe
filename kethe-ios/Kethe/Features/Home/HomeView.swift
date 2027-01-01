@@ -4,6 +4,7 @@ struct HomeView: View {
     let model: AppModel
     let openChart: () -> Void
     @ScaledMetric(relativeTo: .title2) private var headingSize: CGFloat = 24
+    @State private var recording: Ledger?
     @State private var detailID: String?
     @State private var editTarget: EntryEditTarget?
     @State private var choosing = false
@@ -16,7 +17,6 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 13) {
                     if let ledger = model.selected {
-                        header(ledger, compact: compact)
                         if ledger.isArchived { Label("已归档 · 仅可查看", systemImage: "lock") }
                     }
                     if let date = model.cachedAt {
@@ -49,12 +49,22 @@ struct HomeView: View {
                 .padding(.horizontal, compact ? 10 : 16)
                 .padding(.bottom, 24)
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let ledger = model.selected {
+                    header(ledger, compact: compact)
+                        .padding(.horizontal, compact ? 10 : 16)
+                        .background(Theme.canvas)
+                }
+            }
             .refreshable { await model.reload() }
         }
         .buttonStyle(.plain)
         .foregroundStyle(Theme.ink)
         .background(Theme.canvas.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $recording) { ledger in
+            NavigationStack { EntryEditor(model: model, ledger: ledger, original: nil) }
+        }
         .sheet(item: $editTarget) { target in
             NavigationStack {
                 EntryDetail(model: model, ledger: target.ledger, id: target.id, editOnOpen: true)
@@ -100,9 +110,16 @@ struct HomeView: View {
                 .font(.subheadline.weight(.semibold)).fixedSize()
                 .padding(.horizontal, 14).frame(minHeight: 44).modifier(GlassCapsule())
             }
+            Button { recording = ledger } label: {
+                Image(systemName: "plus").font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.action)
+                    .frame(width: 44, height: 44).modifier(GlassCapsule())
+            }
+            .accessibilityLabel("记一笔")
+            .disabled(ledger.isArchived)
+            .opacity(ledger.isArchived ? 0.4 : 1)
         }
         .frame(minHeight: 62)
-        .padding(.bottom, -5)
     }
 
     private var ledgerPicker: some View {

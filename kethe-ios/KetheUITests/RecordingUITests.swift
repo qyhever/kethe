@@ -368,9 +368,10 @@ final class RecordingUITests: XCTestCase {
         let previous = app.buttons[String(year) + " 年"]
         XCTAssertTrue(app.staticTexts["这一年暂无账单"].waitForExistence(timeout: 6))
         XCTAssertTrue(previous.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["记一笔"].exists)
+        tap("首页")
         tap("记一笔")
         tap("取消")
-        XCTAssertTrue(previous.waitForExistence(timeout: 6))
         tap("我的")
         XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout: 6))
         tap("账单")
@@ -383,7 +384,7 @@ final class RecordingUITests: XCTestCase {
         tap("账单")
         XCTAssertTrue(app.staticTexts["历史账本 · 账单"].waitForExistence(timeout: 6))
         XCTAssertFalse(previous.exists)
-        XCTAssertFalse(app.buttons["记一笔"].isEnabled)
+        XCTAssertFalse(app.buttons["记一笔"].exists)
     }
 
     @MainActor
@@ -696,7 +697,6 @@ final class RecordingUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 6), label)
             button.tap()
         }
-        tap("账单")
         tap("记一笔")
         tap("amount.8")
         tap("entry.category")
@@ -705,6 +705,7 @@ final class RecordingUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["已保存"].waitForExistence(timeout: 6))
         tap("amount.2")
         tap("保存")
+        tap("账单")
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
