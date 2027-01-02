@@ -142,7 +142,7 @@ describe('DefaultUserDataService', () => {
     ['simple', '餐饮', 5, 0, 2],
     ['renovation', '设计', 10, 45, 3],
     ['car', '购车', 8, 30, 5],
-    ['education', '学费', 9, 34, 4],
+    ['education', '餐饮', 18, 100, 10],
     ['business', '进货采购', 10, 38, 5],
     ['pet', '主粮零食', 7, 27, 3],
   ] as const)(
@@ -186,6 +186,30 @@ describe('DefaultUserDataService', () => {
       )
     },
   )
+
+  it('子女账本将日常消费独立统计，并将学费和考试归入教育', async () => {
+    await service.initializeLedger(42, '12', manager, 'education')
+    const parents = categoryRecords.filter(
+      (item) => item.categoryType === 1 && item.parentId === null,
+    )
+    expect(parents.map((item) => item.name)).toEqual(
+      expect.arrayContaining([
+        '玩具',
+        '游戏',
+        '亲子',
+        '购物',
+        '服饰',
+        '运动',
+        '社交',
+      ]),
+    )
+    const education = parents.find((item) => item.name === '教育')
+    expect(
+      categoryRecords
+        .filter((item) => item.parentId === education?.id)
+        .map((item) => item.name),
+    ).toEqual(['学费', '教材', '课外书', '文具', '学习设备', '考试竞赛'])
+  })
 
   it('初始图标停用时使用数据库配置的默认项', async () => {
     jest.spyOn(icons, 'list').mockResolvedValue([])

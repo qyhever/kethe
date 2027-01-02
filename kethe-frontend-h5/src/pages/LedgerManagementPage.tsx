@@ -1,6 +1,6 @@
 import { ListHeading } from '../components/SettingsList'
 import { SwipeCell } from '../components/SwipeCell'
-import { Archive, ArchiveRestore, BookOpen, Car, Ellipsis, GraduationCap, Notebook, PaintRoller, PawPrint, Pencil, Plus, Store } from 'lucide-react'
+import { Archive, ArchiveRestore, Baby, BookOpen, Car, Ellipsis, Notebook, PaintRoller, PawPrint, Pencil, Plus, Store } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -17,7 +17,7 @@ const templateIcons: ReadonlyMap<string, LucideIcon> = new Map([
   ['simple', Notebook],
   ['renovation', PaintRoller],
   ['car', Car],
-  ['education', GraduationCap],
+  ['education', Baby],
   ['business', Store],
   ['pet', PawPrint],
 ])
